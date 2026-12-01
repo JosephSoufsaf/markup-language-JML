@@ -252,6 +252,17 @@ A letter or word that is not in the tables is shown as a variable, in italics. A
 
 The page uses MathML, which browsers draw themselves, so it works offline and needs no extra library.
 
+### Tokens
+
+| Category    | Contents                                                                                            |
+| ----------- | --------------------------------------------------------------------------------------------------- |
+| Functions   | sqrt, root, abs                                                                                     |
+| Name(Greek) | alpha, beta, gamma, epsilon, theta, lambda, mu, pi, sigma, phi, omega and their Capital equivalent. |
+| Symbol      | inf                                                                                                 |
+| Operators   | +,-,*,=,<,>,+-,->,=>,!=, <=, >=, ~=                                                                 |
+| Structure   | (, ), [, ],{ ,} , ;, ",", /, ^, _                                                                   |
+| Unchanged   | any characters such as @, $, %, !, &                                                                |
+
 ## 7. Headers
 
 Headers choose how the notes are shown. They go at the **top** of the file, before the first note.
