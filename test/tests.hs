@@ -30,3 +30,11 @@ removeEmptyLinesTest = testCase "Verify that empty lines were removed" $
         output = ["#view:tree", "Buy milk @shopping", "No tag here"]
     in
         removeEmptyLines input @?= output
+
+stringToTuple :: TestTree
+stringToTuple = testCase "Verify literal note string to tuple (String, [Tag])"
+    let 
+        input = ["Buy milk @shopping@walmart"]
+        output = ("Buy milk", [Tag "shopping", Tag "walmart"])
+    in stringToTuple input @?= output
+

@@ -224,7 +224,6 @@ At the start of the parsing functions the string that comes from the file should
 It should be a list of strings with each an index
 -}
 
-
 -- Example Input: "bold** and more"
 -- Example output: ("bold", " and more")
 -- Splits at the closing "**" (a two character delimiter, which Helper's

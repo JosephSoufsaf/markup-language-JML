@@ -1,7 +1,7 @@
 module Utils.Helper where
 
 
-import Data.Char (toLower)
+import Data.Char (toLower, isAlphaNum)
 
 
 isCharBalanced :: Int -> Char -> Char -> String -> Bool

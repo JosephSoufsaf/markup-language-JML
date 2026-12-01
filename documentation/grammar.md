@@ -117,7 +117,7 @@ A raw block holds text that is kept **exactly as written**: blank lines, `#` lin
 | Opener      | The body is                           |
 | ----------- | ------------------------------------- |
 | `@python{`  | Python code, with syntax highlighting |
-| `@math{`    | math                                  |
+| `@math{`    | math (see section 6)                  |
 | `@drawing{` | a Mermaid diagram                     |
 
 Tags can go **before** the opener and **after** the closing `}`. Together they form the path. The reserved name itself is not a tag.
@@ -171,7 +171,88 @@ Everywhere else, `python`, `math` and `drawing` are ordinary tags: `remember thi
 
 A reserved name must be the **last** tag before the `{`. `@python@code{` and `@python@math{` are errors.
 
-## 6. Headers
+## 6. Math
+
+The body of an `@math{...}` block is written in a plain-keyboard notation, not LaTeX. There are no backslashes, and parentheses are the only way to group.
+
+```
+@math{ x = (-b +- sqrt(b^2 - 4*a*c)) / (2*a) }
+@math{ sum(i=1..n) i = n*(n+1)/2 }
+@math{ int(0..1) x^2 dx = 1/3 }
+@math{ lim(x->0) sin(x)/x = 1 }
+@math{ A = [1 2; 3 4] }
+@math{ "area of circle" = pi*r^2 }
+```
+
+### Fractions, powers and subscripts
+
+| You type         | You get                                   |
+| ---------------- | ----------------------------------------- |
+| `a/b`            | a stacked fraction                        |
+| `(x+1)/(x-1)`    | a fraction; the parentheses are not shown |
+| `x^2`, `x^(n+1)` | superscript                               |
+| `x_i`, `x_(i+1)` | subscript                                 |
+| `x_i^2`          | both on the same symbol                   |
+
+A `/`, `^` or `_` applies to the **single item** just before it and the single item just after it. An item is a number, a name, or a group in parentheses (with a function name or `(...)` it also takes the call). So `a+b/c` is `a + (b/c)`, and `n*(n+1)/2` is `n*(n+1)` over `2`.
+
+### Operators and symbols
+
+| You type | You get | You type | You get |
+| -------- | ------- | -------- | ------- |
+| `*`      | ·       | `!=`     | ≠       |
+| `+-`     | ±       | `<=`     | ≤       |
+| `->`     | →       | `>=`     | ≥       |
+| `=>`     | ⇒       | `~=`     | ≈       |
+| `...`    | …       | `inf`    | ∞       |
+
+Greek letters are written as their English name: `alpha`, `beta`, `gamma`, `delta`, `theta`, `lambda`, `mu`, `pi`, `sigma`, `phi`, `omega`. A capitalized name gives the capital letter: `Delta`, `Sigma`, `Omega`.
+
+### Functions
+
+| You type                                    | You get                |
+| ------------------------------------------- | ---------------------- |
+| `sqrt(x)`                                   | square root            |
+| `root(3, x)`                                | cube root              |
+| `abs(x)`                                    | \|x\|                  |
+| `sin(x)` `cos(x)` `tan(x)` `log(x)` `ln(x)` | upright function names |
+
+### Big operators
+
+The range goes in parentheses right after the name, and the **limits are written with `..`**.
+
+| You type       | You get                          |
+| -------------- | -------------------------------- |
+| `sum(i=1..n)`  | Σ with `i=1` below and `n` above |
+| `prod(i=1..n)` | Π with limits                    |
+| `int(0..1)`    | ∫ with `0` below and `1` above   |
+| `int`          | ∫ with no limits                 |
+| `lim(x->0)`    | lim with `x→0` below             |
+
+This part of the syntax may change (see section 12).
+
+### Matrices
+
+Rows are separated by `;` and columns by spaces, inside `[ ]`:
+
+```
+[1 2; 3 4]
+[a b c]
+```
+
+### Text
+
+Anything inside double quotes is shown as normal text, not as math: `"area of circle" = pi*r^2`.
+
+### Anything else
+
+A letter or word that is not in the tables is shown as a variable, in italics. A number is shown as a number. Spaces are ignored, except inside quotes and between matrix columns.
+
+### How it is shown
+
+The page uses MathML, which browsers draw themselves, so it works offline and needs no extra library.
+
+## 7. Headers
 
 Headers choose how the notes are shown. They go at the **top** of the file, before the first note.
 
@@ -190,14 +271,14 @@ Headers choose how the notes are shown. They go at the **top** of the file, befo
 - A `#view:tree` written after the first note is just text.
 - A line like `#view: tree` (with a space) is not a header either.
 
-## 7. The views
+## 8. The views
 
 - **Flat view:** each note is filed under its **first** tag. Notes with no tag go under `misc`, shown last.
 - **Tree view:** each note sits at the end of its **whole** path, so `@a@b` is nested in `a`, then in `b`.
 - **Alphabetical:** tags and notes sorted by name or text.
 - **Chronological:** tags ordered by their first note, and notes in the order they were written.
 
-## 8. Errors
+## 9. Errors
 
 Every error is reported with its line number, both in the terminal and in a box at the top of the page. An error never stops the compiler: the notes that could be read are still shown.
 
@@ -213,7 +294,7 @@ Every error is reported with its line number, both in the terminal and in a box 
 
 A raw block that is never closed swallows the rest of the file, because everything after it looks like code.
 
-## 9. A complete example
+## 10. A complete example
 
 ```
 #view:tree
@@ -239,7 +320,7 @@ graph TD
 
 (The last tag is a mistake on purpose: `how-it-works` contains `-`, so `}@how-it-works` is not a valid chain, and the compiler reports it on that line.)
 
-## 10. The grammar, formally
+## 11. The grammar, formally
 
 ```
 file         = { header } , { item } ;
@@ -260,9 +341,11 @@ raw-rest     = raw-text , "}" , [ chain ] , EOL                      (* one line
 reserved     = "python" | "math" | "drawing" ;
 ```
 
-## 11. Decisions not made yet
+## 12. Decisions not made yet
 
 - Should `@Work` and `@work` be the same tag? (Today: no, they differ.)
 - Should `-` be allowed in tag names? (Today: no.)
 - Should an empty note be drawn as nothing instead of an empty paragraph?
 - Should a raw body lose the opener's indentation (today) or the common indentation of its lines?
+- Should the big operators (`sum`, `prod`, `int`, `lim`) keep the `name(a..b)` form, or use something else?
+- Should math be allowed inline inside the text of a note, not only as an `@math` block?
