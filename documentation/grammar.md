@@ -177,24 +177,62 @@ The body of an `@math{...}` block is written in a plain-keyboard notation, not L
 
 ```
 @math{ x = (-b +- sqrt(b^2 - 4*a*c)) / (2*a) }
-@math{ sum(i=1..n) i = n*(n+1)/2 }
+@math{ sum(i=1..n) i = (n*(n+1))/2 }
 @math{ int(0..1) x^2 dx = 1/3 }
 @math{ lim(x->0) sin(x)/x = 1 }
 @math{ A = [1 2; 3 4] }
 @math{ "area of circle" = pi*r^2 }
 ```
 
-### Fractions, powers and subscripts
+The body is read in three steps: it is cut into **tokens** (section 6.1), the tokens are read into a **tree** that says what applies to what (section 6.2), and the tree is shown as MathML. Spaces are ignored everywhere except inside quotes.
 
-| You type         | You get                                   |
-| ---------------- | ----------------------------------------- |
-| `a/b`            | a stacked fraction                        |
-| `(x+1)/(x-1)`    | a fraction; the parentheses are not shown |
-| `x^2`, `x^(n+1)` | superscript                               |
-| `x_i`, `x_(i+1)` | subscript                                 |
-| `x_i^2`          | both on the same symbol                   |
+### 6.1 Tokens
 
-A `/`, `^` or `_` applies to the **single item** just before it and the single item just after it. An item is a number, a name, or a group in parentheses (with a function name or `(...)` it also takes the call). So `a+b/c` is `a + (b/c)`, and `n*(n+1)/2` is `n*(n+1)` over `2`.
+| Kind      | What it is                                      | Examples                                                                                                                                                                                  |
+| --------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Number    | digits, with an optional decimal part           | `42`, `3.14`                                                                                                                                                                              |
+| Variable  | one letter, shown in italics                    | `x`, `n`                                                                                                                                                                                  |
+| Functions | a word that is a function name                  | `sqrt`, `root`, `abs`, `sin`, `cos`, `tan`, `log`, `ln`                                                                                                                                   |
+| Iterator  | a big operator                                  | `sum`, `prod`, `int`, `lim`                                                                                                                                                               |
+| Name      | a Greek letter, shown upright                   | `alpha`, `beta`, `gamma`, `delta`, `epsilon`, `theta`, `lambda`, `mu`, `pi`, `sigma`, `phi`, `omega`, and the capitals `Gamma`, `Delta`, `Theta`, `Lambda`, `Pi`, `Sigma`, `Phi`, `Omega` |
+| Symbol    | a named symbol, shown upright                   | `inf`                                                                                                                                                                                     |
+| Operators | a sign                                          | `+` `-` `*` `/` `=` `<` `>` `+-` `->` `=>` `!=` `<=` `>=` `~=` `...` `..`                                                                                                                 |
+| Structure | a character that groups or separates            | `(` `)` `[` `]` `;` `,` `^` `_`                                                                                                                                                           |
+| Text      | anything between double quotes, kept as written | `"area of circle"`                                                                                                                                                                        |
+| Unchanged | any other character, shown exactly as typed     | `@`, `$`, `%`, `!`, `&`, `{`, `}`                                                                                                                                                         |
+
+How the characters are cut into tokens:
+
+- A run of letters is one token if the **whole run** is a known word (a function, a big operator, a Greek name or a symbol). Otherwise every letter is its own variable: `xy` is `x` and `y`, and `sinx` is `s`, `i`, `n`, `x`. Words are case sensitive: `pi` is π, `Pi` is Π, and `PI` is three variables.
+- A `.` belongs to a number only when a digit follows it, and a number has at most one decimal part. So `3.14` is one number, and `1..n` is `1`, `..`, `n`.
+- When several operators start the same way, the longest one wins: `->` is read before `-`, and `...` before `..`.
+- A multi-letter word that is **not** known is never an error. Put real words in quotes: `"area" = pi*r^2` gives text, while `area` would give four variables.
+- A character that nothing else claims is not an error. It is shown as typed.
+
+### 6.2 How the tokens are read
+
+An **item** is one number, variable, name, text, sign, group `( )`, matrix `[ ]`, function call or big operator. A **factor** is an item with its `^` and `_` attached. A **term** is a factor, followed by any number of `/ factor`. A formula is a row of terms side by side.
+
+| You type         | You get                                             |
+| ---------------- | --------------------------------------------------- |
+| `a/b`            | a stacked fraction                                  |
+| `(x+1)/(x-1)`    | a fraction; the parentheses are not shown           |
+| `x^2`, `x^(n+1)` | superscript                                         |
+| `x_i`, `x_(i+1)` | subscript                                           |
+| `x_i^2`, `x^2_i` | both on the same symbol (the order does not matter) |
+| `e^-x`           | a `-` or `+` is allowed right after `^` or `_`      |
+
+`/` takes **one factor** on each side, so:
+
+| You type    | It is read as       | Because                                   |
+| ----------- | ------------------- | ----------------------------------------- |
+| `a+b/c`     | `a + (b/c)`         | `/` only reaches `b` and `c`              |
+| `x^2/3`     | `(x^2)/3`           | the factor on the left includes its `^2`  |
+| `a/b^2`     | `a/(b^2)`           | the factor on the right includes its `^2` |
+| `a/b/c`     | `(a/b)/c`           | left to right                             |
+| `n*(n+1)/2` | `n*` then `(n+1)/2` | `(n+1)` is the single item before the `/` |
+
+To put a whole product or sum on one side of a fraction, group it: `(n*(n+1))/2`.
 
 ### Operators and symbols
 
@@ -206,28 +244,38 @@ A `/`, `^` or `_` applies to the **single item** just before it and the single i
 | `=>`     | ⇒       | `~=`     | ≈       |
 | `...`    | …       | `inf`    | ∞       |
 
-Greek letters are written as their English name: `alpha`, `beta`, `gamma`, `delta`, `theta`, `lambda`, `mu`, `pi`, `sigma`, `phi`, `omega`. A capitalized name gives the capital letter: `Delta`, `Sigma`, `Omega`.
+Greek letters are written as their English name (see the table in 6.1). A capitalized name gives the capital letter: `Delta`, `Sigma`, `Omega`.
+
+### Groups and commas
+
+`( ... )` groups. The parentheses are shown, except around a side of a fraction. Commas inside parentheses are kept and shown: `(1, 2)`. A comma only separates arguments in `root(3, x)` and never in the limits of a big operator.
 
 ### Functions
 
-| You type                                    | You get                |
-| ------------------------------------------- | ---------------------- |
-| `sqrt(x)`                                   | square root            |
-| `root(3, x)`                                | cube root              |
-| `abs(x)`                                    | \|x\|                  |
-| `sin(x)` `cos(x)` `tan(x)` `log(x)` `ln(x)` | upright function names |
+| You type                                    | You get                                     |
+| ------------------------------------------- | ------------------------------------------- |
+| `sqrt(x)`                                   | square root                                 |
+| `root(3, x)`                                | cube root (the first argument is the index) |
+| `abs(x)`                                    | \|x\|                                       |
+| `sin(x)` `cos(x)` `tan(x)` `log(x)` `ln(x)` | the name upright, then a normal group       |
+
+`sqrt` and `abs` take exactly one argument, `root` exactly two, and all three must be followed directly by `(`. `sin(x)` is not special: it is the upright name `sin` followed by the group `(x)`, so in `sin(x)/x` only `(x)` goes on top of the fraction. Write `(sin(x))/x` to put the whole call on top.
 
 ### Big operators
 
-The range goes in parentheses right after the name, and the **limits are written with `..`**.
+The limits go in parentheses **right after** the name, and `..` separates the lower limit from the upper one. Whatever follows is the body.
 
-| You type       | You get                          |
-| -------------- | -------------------------------- |
-| `sum(i=1..n)`  | Σ with `i=1` below and `n` above |
-| `prod(i=1..n)` | Π with limits                    |
-| `int(0..1)`    | ∫ with `0` below and `1` above   |
-| `int`          | ∫ with no limits                 |
-| `lim(x->0)`    | lim with `x→0` below             |
+| You type       | You get                                     |
+| -------------- | ------------------------------------------- |
+| `sum(i=1..n)`  | Σ with `i=1` below and `n` above            |
+| `prod(i=1..n)` | Π with limits                               |
+| `int(0..1)`    | ∫ with `0` below and `1` above              |
+| `lim(x->0)`    | lim with `x→0` below (no `..`, so no upper) |
+| `int`          | ∫ with no limits                            |
+
+- The body is not part of the operator: in `sum(i=1..n) i`, the `i` is simply the next item.
+- A `(` right after `sum`, `prod`, `int` or `lim` is **always** the limits. For an integral with no limits, write `int x^2`, not `int(x^2)`.
+- A limit may be left empty: `int(..1)` has only an upper limit.
 
 This part of the syntax may change (see section 12).
 
@@ -238,30 +286,34 @@ Rows are separated by `;` and columns by spaces, inside `[ ]`:
 ```
 [1 2; 3 4]
 [a b c]
+[1 -2; a/b c]
 ```
+
+Every cell is **one term**. A cell with a sum in it is grouped: `[(a+b) c]`. A cell may start with `-` or `+`.
 
 ### Text
 
-Anything inside double quotes is shown as normal text, not as math: `"area of circle" = pi*r^2`.
+Anything inside double quotes is shown as normal text, not as math: `"area of circle" = pi*r^2`. A quote that is never closed takes the rest of the formula as text.
 
-### Anything else
+### Math errors
 
-A letter or word that is not in the tables is shown as a variable, in italics. A number is shown as a number. Spaces are ignored, except inside quotes and between matrix columns.
+A formula that cannot be read is an error, reported with the line of its `@math` block. The notes around it are still shown.
+
+| Mistake                                          | Example          | Message                              |
+| ------------------------------------------------ | ---------------- | ------------------------------------ |
+| a `(` that is never closed                       | `x^(n+1`         | `( was never closed`                 |
+| a `[` that is never closed                       | `[1 2; 3 4`      | `[ was never closed`                 |
+| a `)` or `]` with nothing to close               | `x + 1)`         | `stray )`                            |
+| a `;` or `,` outside of its brackets             | `1 ; 2`          | `unexpected ;`                       |
+| `/`, `^` or `_` with nothing on one side         | `/2`, `a/`, `x^` | `unexpected /`, or the formula ended |
+| `sqrt`, `root` or `abs` with the wrong arguments | `root(3)`        | `root takes two arguments`           |
+| `sqrt`, `root` or `abs` with no `(` after it     | `sqrt`           | `sqrt must be followed by (`         |
+
+Unknown characters and unknown words are **not** errors (see 6.1).
 
 ### How it is shown
 
 The page uses MathML, which browsers draw themselves, so it works offline and needs no extra library.
-
-### Tokens
-
-| Category    | Contents                                                                                            |
-| ----------- | --------------------------------------------------------------------------------------------------- |
-| Functions   | sqrt, root, abs                                                                                     |
-| Name(Greek) | alpha, beta, gamma, epsilon, theta, lambda, mu, pi, sigma, phi, omega and their Capital equivalent. |
-| Symbol      | inf                                                                                                 |
-| Operators   | +,-,*,=,<,>,+-,->,=>,!=, <=, >=, ~=                                                                 |
-| Structure   | (, ), [, ],{ ,} , ;, ",", /, ^, _                                                                   |
-| Unchanged   | any characters such as @, $, %, !, &                                                                |
 
 ## 7. Headers
 
@@ -302,6 +354,7 @@ Every error is reported with its line number, both in the terminal and in a box 
 | an opener whose `{` is never closed on its line       | `@wow{hello`      |
 | text after the `}` of a raw block that is not a tag   | `@python{x}foo`   |
 | an unknown header key or value                        | `#view:bogus`     |
+| a math formula that cannot be read (section 6)        | `@math{(x}`       |
 
 A raw block that is never closed swallows the rest of the file, because everything after it looks like code.
 
@@ -352,6 +405,30 @@ raw-rest     = raw-text , "}" , [ chain ] , EOL                      (* one line
 reserved     = "python" | "math" | "drawing" ;
 ```
 
+The body of an `@math` block:
+
+```
+math         = row ;
+row          = { term } ;                (* stops at ")" "]" ";" "," or the end *)
+term         = factor , { "/" , factor } ;
+factor       = item , [ scripts ] ;
+scripts      = "_" , script , [ "^" , script ]
+             | "^" , script , [ "_" , script ] ;
+script       = [ sign ] , item ;
+sign         = "+" | "-" ;
+
+item         = number | variable | name | text | operator
+             | group | matrix | call | big-operator ;
+group        = "(" , row , { "," , row } , ")" ;
+call         = ( "sqrt" | "abs" ) , "(" , row , ")"
+             | "root" , "(" , row , "," , row , ")"
+             | function ;                 (* sin cos tan log ln: just a name *)
+big-operator = bigname , [ "(" , [ row ] , [ ".." , [ row ] ] , ")" ] ;
+matrix       = "[" , cells , { ";" , cells } , "]" ;
+cells        = { [ sign ] , term } ;
+bigname      = "sum" | "prod" | "int" | "lim" ;
+```
+
 ## 12. Decisions not made yet
 
 - Should `@Work` and `@work` be the same tag? (Today: no, they differ.)
@@ -360,3 +437,5 @@ reserved     = "python" | "math" | "drawing" ;
 - Should a raw body lose the opener's indentation (today) or the common indentation of its lines?
 - Should the big operators (`sum`, `prod`, `int`, `lim`) keep the `name(a..b)` form, or use something else?
 - Should math be allowed inline inside the text of a note, not only as an `@math` block?
+- Should `sin(x)/x` put the whole call on top of the fraction, instead of only `(x)`?
+- Should a word of three or more letters that is not known and not in quotes (like `sqr`) give a warning?
