@@ -29,30 +29,20 @@ operators :: [String]
 operators = ["+-","->","<=",">=","!=","+","-","*","/","=","<",">","~"]
 
 lexerNum :: String -> String -> Bool -> (Token, String)
-lexerNum rest@(x:y:xs) accumulator hasSeenDot 
-    | isDigit x = lexerNum (y:xs) (accumulator ++ [x]) hasSeenDot 
-    | x == '.' && isDigit y && (not hasSeenDot)  = lexerNum (xs) (accumulator ++ [x] ++ [y]) True
-    | otherwise = (Number accumulator, rest)
-lexerNum [] accumulator _ = (Number accumulator, [])
-lexerNum char@[x] accumulator _ 
-    | isDigit x = (Number (accumulator ++ [x]), [])
-    | otherwise = (Number accumulator, char)
+lexerNum rest@(x:y:xs) acc hasSeenDot 
+    | isDigit x = lexerNum (y:xs) (acc ++ [x]) hasSeenDot 
+    | x == '.' && isDigit y && (not hasSeenDot)  = lexerNum (xs) (acc ++ [x] ++ [y]) True
+    | otherwise = (Number acc, rest)
+lexerNum [] acc _ = (Number acc, [])
+lexerNum char@[x] acc _ 
+    | isDigit x = (Number (acc ++ [x]), [])
+    | otherwise = (Number acc, char)
 
-
-{-
-
-whole string untouched = sin(x) - cos(x) + abs(y)
-string after it goes through wordReader = (sin, "(x) - cos(x) + abs(y)")
-
-before it goes through wordClassifer = (sin, "(x) - cos(x) + abs(y)")
-string after it goes through wordClassifer = (Function sin, "(x) - cos(x) + abs(y)")
-
- -}
 wordReader :: String -> String -> (String, String)
-wordReader rest@(x:xs) accumulator
-    | isAlpha x = wordReader (xs) (accumulator ++ [x])
-    | otherwise = (accumulator, rest)
-wordReader [] accumulator = (accumulator, [])
+wordReader rest@(r:rs) acc
+    | isAlpha x = wordReader (rs) (acc ++ [r])
+    | otherwise = (acc, rest)
+wordReader [] acc = (acc, [])
 
 
 wordClassifier :: String -> [Token]
@@ -63,6 +53,40 @@ wordClassifier word
     | word `elem` functions = [Function word]
     | otherwise = map Variable word 
 
+lexerWord :: String -> ([Token], String)
+lexerWord text =
+    let (word, rest) = wordReader text
+        tokens = wordClassifier word
+    in  (tokens, rest)
+
+
+-- "this is something I have to make" = pi -> ("this is something I have to make", " = pi")
+lexerText :: String -> String -> (Token, String)
+lexerText (r:rs) acc
+    | x == '"' = (Text acc, rs)
+    | otherwise = lexerText (rs) (acc ++ [r])
+lexerText [] acc = (Text acc, "")
+
+     
+lexerOperator :: String -> [String] -> (Token, String)
+lexerOperator (c:cs) [] = (Unchanged [c], cs)
+lexerOperator [] [] = (Unchanged "", [])
+lexerOperator text (op:ops)
+    | op `isPrefixOf` text = (Operators op, drop (length op) text)
+    | otherwise            = lexerOperator text ops
 
 
 
+tokenizer :: String -> [Token]
+tokenizer [] = []
+tokenizer text@(t:ts)
+    | t == ' '              = tokenizer ts
+    | t == '"'              = case lexerText ts [] of
+                                (token, rest) -> token : tokenizer rest
+    | isDigit t             = case lexerNum text [] False of
+                                (token, rest) -> token : tokenizer rest
+    | isAlpha t             = case lexerWord text of
+                                (tokens, rest) -> tokens ++ tokenizer rest
+    | t `elem` structures   = Structure t : tokenizer ts
+    | otherwise             = case lexerOperator text operators of
+                                (token, rest) -> token : tokenizer rest
