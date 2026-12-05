@@ -1,6 +1,7 @@
 module Math where 
-import Data.Char (isDigit, isAplha)
+import Data.Char (isDigit, isAlpha)
 import Utils.Helper
+import Data.List (isPrefixOf, isInfixOf)
 
 
 data Token = Operators String 
@@ -22,11 +23,10 @@ iterators = ["sum","prod","int","lim"]
 functions = ["sqrt","root","abs","norm","frac","sin","cos","tan","log","ln"]
 
 structures :: String
-structures = "_^;,(){}[]"
+structures = "_^;,()[]"
 
--- multi-character operators must come before their prefixes
 operators :: [String]
-operators = ["+-","->","<=",">=","!=","+","-","*","/","=","<",">","~"]
+operators = ["...", "..", "+-", "->", "=>", "<=", ">=", "!=", "~=", "+", "-", "*", "/", "=", "<", ">", "~"]
 
 lexerNum :: String -> String -> Bool -> (Token, String)
 lexerNum rest@(x:y:xs) acc hasSeenDot 
@@ -40,7 +40,7 @@ lexerNum char@[x] acc _
 
 wordReader :: String -> String -> (String, String)
 wordReader rest@(r:rs) acc
-    | isAlpha x = wordReader (rs) (acc ++ [r])
+    | isAlpha r = wordReader (rs) (acc ++ [r])
     | otherwise = (acc, rest)
 wordReader [] acc = (acc, [])
 
@@ -55,15 +55,17 @@ wordClassifier word
 
 lexerWord :: String -> ([Token], String)
 lexerWord text =
-    let (word, rest) = wordReader text
+    let (word, rest) = wordReader text []
         tokens = wordClassifier word
     in  (tokens, rest)
+
+
 
 
 -- "this is something I have to make" = pi -> ("this is something I have to make", " = pi")
 lexerText :: String -> String -> (Token, String)
 lexerText (r:rs) acc
-    | x == '"' = (Text acc, rs)
+    | r == '"' = (Text acc, rs)
     | otherwise = lexerText (rs) (acc ++ [r])
 lexerText [] acc = (Text acc, "")
 
