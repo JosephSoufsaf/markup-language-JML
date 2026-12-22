@@ -1,28 +1,24 @@
 module Math.Token where
 
-
-data Token = Operators String 
-    | Function String --functions that are written through symbols usually abs(x), root(3, x), sqrt(x), etc...
-    | Name String -- alpha, pi, gamme, omega, etc...
-    | Iterator String -- Big operators: A sum, a multiplication, an integral, etc...
-    | Unchanged String -- Anything that doesnt fit as one or the other tokens
-    | Symbol String -- infinity, etc... anything that is a symbol but a greek letter
-    | Text String -- Explicit text: "this is a sort of comment block"
-    | Number String -- Numbers: 43, 23, 1, 0, 1000000
-    | Variable Char -- Variables such as x, y, z, etc ...
-    | Structure Char -- Token that permit to structure the syntax _, ^, ;, ",", etc...
+data Token 
+    = Operator String   -- signs, and any character nothing else claims
+    | Functions String          -- sqrt, root, abs, sin, cos, ...
+    | Iterator String           -- sum, prod, int, lim
+    | Name String               -- alpha, pi, ..., and inf
+    | Text String               -- "quoted text"
+    | Number String             -- 42, 3.14
+    | Variable Char             -- x, y, z
+    | Structure Char            -- ( ) [ ] ; , ^ _
     deriving (Show, Eq)
 
-
-names, symbols, iterators, functions :: [String]
-names     = ["alpha","beta","gamma","delta","theta","lambda","mu","pi","sigma","omega"]
-symbols   = ["inf","partial","nabla"]
+names, iterators, functions :: [String]
+names     = ["alpha","beta","gamma","delta","epsilon","theta","lambda","mu","pi","sigma","phi","omega"
+            ,"Gamma","Delta","Theta","Lambda","Pi","Sigma","Phi","Omega","inf"]
 iterators = ["sum","prod","int","lim"]
-functions = ["sqrt","root","abs","norm","frac","sin","cos","tan","log","ln"]
+functions = ["sqrt","root","abs","sin","cos","tan","log","ln"]
 
 structures :: String
 structures = "_^;,()[]"
 
 operators :: [String]
 operators = ["...", "..", "+-", "->", "=>", "<=", ">=", "!=", "~=", "+", "-", "*", "/", "=", "<", ">", "~"]
-
