@@ -53,3 +53,35 @@ parserRow tokens@(t:_) acc
 
 
 
+
+--------------  START OF FRACTION FUNCTIONS --------------
+
+-- Reads one factor, then every "/ factor" that follows it
+-- Example input:  [Variable 'a', Operator "/", Variable 'b', Operator "+", Variable 'c']
+-- Example output: (Fraction (Var 'a') (Var 'b'), [Operator "+", Variable 'c'])
+parserTerm :: [Token] -> (Tree, [Token])
+parserTerm tokens = case parserFactor tokens of
+    (factor, rest) -> parserFraction rest factor
+
+
+-- Takes what is on the left of a possible "/". Each fraction becomes the left side
+-- of the next one, so a/b/c is read as (a/b)/c.
+-- Example input:  [Operator "/", Variable 'b'] (Var 'a')
+-- Example output: (Fraction (Var 'a') (Var 'b'), [])
+parserFraction :: [Token] -> Tree -> (Tree, [Token])
+parserFraction (Token.Operator "/" : ts) left = case parserFactor ts of
+    (right, rest) -> parserFraction rest (Tree.Fraction (dropGroup left) (dropGroup right))
+parserFraction tokens left = (left, tokens)
+
+
+-- Removes the parentheses around a side of a fraction, because they are not shown
+-- Example input:  Group (Row [Var 'x', Operator "+", Num "1"])
+-- Example output: Row [Var 'x', Operator "+", Num "1"]
+dropGroup :: Tree -> Tree
+dropGroup (Tree.Group inside) = inside
+dropGroup tree = tree
+
+--------------  END OF FRACTION FUNCTIONS --------------
+
+
+
