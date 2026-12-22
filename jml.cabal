@@ -6,7 +6,7 @@ build-type:         Simple
 executable jml
     main-is:          Main.hs
     hs-source-dirs:   src
-    other-modules:    AST, Parser, Organizer, Tree, Render, Utils.Helper, Math.AST, Math.Token, Math.Tokenizer 
+    other-modules:    AST, Parser, Organizer, Tree, Render, Utils.Helper, Math.AST, Math.Token, Math.Tokenizer, Math.Parser, Math.Render 
     build-depends:    base >=4 && <5,
                       containers,
                       text,
