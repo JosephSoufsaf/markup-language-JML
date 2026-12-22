@@ -3,7 +3,7 @@ module Math.AST where
 data Tree
     = Num String                               -- 42, 3.14
     | Var Char                                 -- x, y
-    | Name String                              -- pi, alpha, inf (shown upright)
+    | Name String                              -- pi, alpha, inf, and function names like sin (shown upright)
     | TextNode String                          -- "area of circle"
     | Operator String                          -- +, =, <=, and unknown symbols like @
     | Row [Tree]                               -- items side by side
@@ -15,6 +15,5 @@ data Tree
     | Root (Maybe Tree) Tree                   -- index (Nothing for sqrt), contents
     | Abs Tree                                 -- contents
     | BigOp String (Maybe Tree) (Maybe Tree)   -- symbol, lower limit, upper limit
-    | Function String                          -- sin, cos, log (shown upright)
     | Matrix [[Tree]]                          -- rows of cells
     deriving (Show, Eq)
