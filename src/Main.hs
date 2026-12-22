@@ -7,6 +7,7 @@ import System.Info (os)
 import System.FilePath (replaceExtension)
 import System.IO (openFile, hSetEncoding, hGetContents, IOMode(ReadMode), utf8)
 import Lucid (renderToFile)
+import AST
 import Parser
 import Organizer
 import Tree
@@ -15,6 +16,10 @@ import qualified Data.Map as Map
 
 toHtmlFilename :: String -> String
 toHtmlFilename filename = replaceExtension filename "html"
+
+isDrawing :: Note -> Bool
+isDrawing (Note (Drawing _ _) _) = True
+isDrawing _ = False
 
 openInBrowser :: String -> IO ()
 openInBrowser file = do
@@ -43,6 +48,7 @@ main = do
             let outputFile = toHtmlFilename filename
 
             let notes = getNotes (parseDocument text)
+            let hasDrawing = any isDrawing notes
 
             if viewChoice == "tree"
                 then do
@@ -50,13 +56,13 @@ main = do
                     let sortedTree = case sortChoice of
                                         "chronological" -> sortTreeChronological builtTree
                                         _               -> sortTreeAlphabetical builtTree
-                    renderToFile outputFile (renderPage (renderTree sortedTree))
+                    renderToFile outputFile (renderPage hasDrawing (renderTree sortedTree))
                 else do
                     let grouped = Map.toList (singleTagSorting (notesToPairs notes))
                     let sorted = case sortChoice of
                                     "chronological" -> sortFlatChronological grouped
                                     _               -> sortFlatAlphabetical grouped
-                    renderToFile outputFile (renderPage (renderMap (sortMiscLast sorted)))
+                    renderToFile outputFile (renderPage hasDrawing (renderMap (sortMiscLast sorted)))
 
             putStrLn ("Wrote " ++ outputFile)
             openInBrowser outputFile

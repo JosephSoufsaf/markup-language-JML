@@ -1,9 +1,12 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Render (renderMap, renderTree, renderPage, defaultStyle, mermaidScript) where
+module Render (renderMap, renderTree, renderPage, defaultStyle) where
 
 import Lucid
 import AST
+import Math.Render (renderFormula)
+import Mermaid (mermaidScript)
+import Control.Monad (when)
 import Data.Text (Text)
 
 defaultStyle :: Html ()
@@ -20,21 +23,18 @@ defaultStyle = style_ styleText
         \summary:hover { color: #9cdcfe; } \
         \p { margin: 4px 0; color: #ce9178; } \
         \pre.mermaid { background-color: #252526; padding: 12px; border-radius: 4px; } \
-        \pre.code, pre.math { background-color: #252526; padding: 12px; border-radius: 4px; overflow-x: auto; color: #d4d4d4; }"
-
-mermaidScript :: Html ()
-mermaidScript = do
-    script_ [src_ "https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js"] ("" :: Text)
-    script_ ("mermaid.initialize({ startOnLoad: true, theme: 'dark' });" :: Text)
+        \pre.code, div.math { background-color: #252526; padding: 12px; border-radius: 4px; overflow-x: auto; color: #d4d4d4; } \
+        \div.math { margin: 13px 0; font-size: 20px; }"
 
 -- Wraps the body in a complete HTML document.
-renderPage :: Html () -> Html ()
-renderPage body = doctypehtml_ $ do
+-- Mermaid is big, so it is only added when the page has a drawing.
+renderPage :: Bool -> Html () -> Html ()
+renderPage hasDrawing body = doctypehtml_ $ do
     head_ $ do
         meta_ [charset_ "UTF-8"]
         title_ "Notes"
         defaultStyle
-        mermaidScript
+        when hasDrawing mermaidScript
     body_ body
 
 renderStyled :: [StyledText] -> Html ()
@@ -47,7 +47,7 @@ renderStyled = mapM_ renderOne
 renderContent :: Content -> Html ()
 renderContent (Content _ styled) = p_ (renderStyled styled)
 renderContent (Python _ text)    = pre_ [class_ "code"] (code_ (toHtml text))
-renderContent (Math _ text)      = pre_ [class_ "math"] (toHtml text)
+renderContent (Math _ text)      = div_ [class_ "math"] (renderFormula text)
 renderContent (Drawing _ text)   = pre_ [class_ "mermaid"] (toHtml text)
 
 renderMap :: [(Tag, [Content])] -> Html ()

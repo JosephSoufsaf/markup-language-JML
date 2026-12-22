@@ -53,7 +53,6 @@ parserRow tokens@(t:_) acc
 
 
 
-
 --------------  START OF FRACTION FUNCTIONS --------------
 
 -- Reads one factor, then every "/ factor" that follows it
@@ -231,6 +230,3 @@ parserCell (Token.Operator o : ts)
 parserCell tokens = parserTerm tokens
 
 --------------  END OF MATRIX FUNCTIONS --------------
-
-
-
