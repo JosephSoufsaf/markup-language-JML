@@ -1,68 +1,138 @@
 module Parser where
 import AST
 import Data.Bifunctor (second)
-import Data.Char (isSpace, isAlpha, toLower)
-import Data.List (isPrefixOf, intercalate, sortOn)
-import qualified Data.Map as Map
-import Data.Map (Map)
-import Utils.Helper (isNameChar)
-import Math.Tokenizer (tokenizer)
-import Math.Parser (parserMath, findErrors)
+import Data.Char (isSpace, isAlpha)
+import Data.List (isPrefixOf, intercalate)
+import Utils.Helper (dropUntil)
+
+--------------  START OF LINE SPLITTING FUNCTIONS --------------
 
 {-
-How the functions stack on top of each other:
+by the end of the line splitting functions should have:
 
-parseDocument -> parseAll -> parseItems -> parseBlock -> parseRawBlock   (@python{ @math{ @drawing{)
-                                                      -> parseItems      (a block inside a block)
-                                                      -> parseLine       (a note)
+1- Kept the single line notes with tags unchanged -> "hello this is a note @fake"
+2- turned any multiline tag blocks into their matching single line notes -> "@wow{hello this is incredible @good}" -> "hello this is incredible @wow@good"
+3- kept any special block tags unchanged "@python{# this is a python comment }"
 
-parseBlock goes back up to parseItems when it finds a block, which is how nesting works.
-The path is the list of tags of all the blocks we are inside of.
 
-A mistake never stops the reading: it adds an Error, and what cannot be read is kept as the text of a note.
+Before going through line splitting functions:
+
+#view:tree
+@python{
+#this is python code
+if x > 5:
+    return x
+}@coding@mean
+@wow{
+this is impressive @notReally
+how does this work @goodlord
+}
+
+
+After going through line splitting functions:
+
+["#view:tree", "@python{\n#this is python code\nif x > 5:\n\treturn x\n}@coding@mean", "this is impressive@wow@notReally", "how does this work@wowgoodlord"]
+
 -}
 
 
--- A line of the file with its number, so the errors can say where they are
-type Line = (Int, String)
-
--- What every block function gives back: the notes, the errors, and the lines it did not use
-type Result = ([Note], [Error], [Line])
-
-
---------------  START OF LINE FUNCTIONS --------------
-
--- Example input:  "#view:tree\nBuy milk @shopping\nNo tag here"
--- Example output: ["#view:tree", "Buy milk @shopping", "No tag here"]
+-- Example input:  "#view:tree\nBuy milk @shopping\nFinish JML parser @todo\nNo tag here\n@multi{hello\nWhat is going on @maybe\nChocolate is whats up @BigMaybe\n}"
+-- Example output: ["#view:tree", "Buy milk @shopping", "Finish JML parser @todo", "No tag here", "@multi{hello", "What is going on @maybe", "Chocolate is whats up @BigMaybe", "}"]
 splitLines :: String -> [String]
 splitLines str = map (filter (/= '\r')) (lines str)
 
 
-isBlank :: String -> Bool
-isBlank = all isSpace
+-- Example input:  ["#view:tree", "", "Buy milk @shopping", "   ", "No tag here"]
+-- Example output: ["#view:tree", "Buy milk @shopping", "No tag here"]
+removeEmptyLines :: [String] -> [String]
+removeEmptyLines = filter (not . all isSpace)
 
 
--- Example Input: " shopping "
--- Example Output: "shopping"
-trimEdges :: String -> String
-trimEdges str = trimEnd (dropWhile isSpace str)
+-- Example input: ["#view:tree", "Buy milk @shopping", "Finish JML parser @todo", "No tag here", "@python{hello", "What is going on @maybe", "Chocolate is whats up @BigMaybe", "}"]
+-- Example output: ["view:tree", Buy milk @shopping, Finish JML parser @todo, No tag here, "@python{hello\nWhat is going on @maybe\nChocolate is whats up@BigMaybe}"]
+mergeSpecialBlocks :: [String] -> [String]
+mergeSpecialBlocks [] = []
+mergeSpecialBlocks (x:xs)
+    | isSpecialBlock x && isClosedOnOneLine x = x : mergeSpecialBlocks xs
+    | isSpecialBlock x = intercalate "\n" (x : block ++ take 1 afterBlock) : mergeSpecialBlocks (drop 1 afterBlock)
+    | otherwise = x : mergeSpecialBlocks xs
+    where
+        (block, afterBlock) = break isBlockEnd xs
 
 
--- Example Input: " shopping "
--- Example Output: " shopping"
-trimEnd :: String -> String
-trimEnd str = reverse (dropWhile isSpace (reverse str))
+-- True when a special block opens AND closes on the same line.
+-- Example input:  "@python{x = 1}@coding"
+-- Example output: True
+isClosedOnOneLine :: String -> Bool
+isClosedOnOneLine line = '}' `elem` dropWhile (/= '{') line
 
 
--- Cuts a string in two at the LAST character that passes the test. That character is dropped.
--- Example input:  (== '}') "return {1}}@code"
--- Example output: Just ("return {1}", "@code")
-splitAtLast :: (Char -> Bool) -> String -> Maybe (String, String)
-splitAtLast fct str = case break fct (reverse str) of
-    (_, [])              -> Nothing
-    (after, _:before)    -> Just (reverse before, reverse after)
+-- Example input:  "}" or "}@coding@mean"
+-- Example output: True
+isBlockEnd :: String -> Bool
+isBlockEnd line = isPrefixOf "}" (trimEdges line)
 
---------------  END OF LINE FUNCTIONS --------------
+
+-- Example input:  ["avant", "@multi{", "what is going on @maybe", "chocolate is whats up @bigmaybe", "}", "milieu", "@other{", "hello @x", "}", "apres"]
+-- Example output: ["avant", "what is going on @multi@maybe", "chocolate is whats up @multi@bigmaybe", "milieu", "hello @other@x", "apres"]
+processBlocks :: [String] -> [String]
+processBlocks [] = []
+processBlocks strings =
+    let (beforeMultiLine, afterMultiLine) = break isMultiLine strings
+        (block, afterBlock)               = break isEndBrace afterMultiLine
+    in  beforeMultiLine ++ tagBlock block ++ processBlocks (drop 1 afterBlock)
+
+
+-- Example input:  "}" or "  } "
+-- Example output: True
+isEndBrace :: String -> Bool
+isEndBrace line = trimEdges line == "}"
+
+
+-- Example input:  ["@multi{", "what is going on @maybe", "chocolate is whats up @bigmaybe"]
+-- Example output: ["what is going on @multi@maybe", "chocolate is whats up @multi@bigmaybe"]
+tagBlock :: [String] -> [String]
+tagBlock [] = []
+tagBlock [_] = []
+tagBlock (x:y:xs)
+    | all isSpace y = tagBlock (x:xs)
+    | otherwise = (getContentString y ++ tag ++ dropWhile (/= '@') y) : tagBlock (x:xs)
+    where
+        tag = getTagBlock x
+
+
+-- Example input:  "@shopping{" or "@shopping{hello"
+-- Example output: True
+isMultiLine :: String -> Bool
+isMultiLine line = case trimEdges line of
+    ('@':rest) -> '{' `elem` rest && last rest /= '}' && not (isSpecialBlock line)
+    _ -> False
+
+-- Example input : "@shopping{hello"
+-- Example output : "@shopping"
+-- Example input: "@shopping@maybe{hello"
+-- Example output: "@shopping@maybe"
+getTagBlock :: String -> String
+getTagBlock line = takeWhile (/= '{') (trimEdges line)
+
+
+-- Example input : "@shopping{hello"
+-- Example output : "hello"
+getBlockOpeningText :: String -> String
+getBlockOpeningText line = dropUntil (== '{') line
+
+
+-- Example Input: "@python{"
+-- Example output: True
+-- Example Input: "@hello{"
+-- Example output: False
+isSpecialBlock :: String -> Bool
+isSpecialBlock [] = False
+isSpecialBlock (x:xs)
+    | x == '@' && ('{' `elem` xs) && (takeWhile (/= '{') xs `elem` ["python", "math", "drawing"]) = True
+    | otherwise = False
+
+--------------  END OF LINE SPLITTING FUNCTIONS --------------
 
 
 
@@ -84,41 +154,22 @@ validateHeaderFormat ('#':rest) =
 validateHeaderFormat _ = False
 
 
--- Headers are only at the top of the file. After the first note, "#view:tree" is just text.
--- Example Input: [(1, "#view:tree"), (2, ""), (3, "Buy milk @shopping"), (4, "#view:flat")]
--- Example Output: ([(1, "#view:tree"), (2, "")], [(3, "Buy milk @shopping"), (4, "#view:flat")])
-splitHeaders :: [Line] -> ([Line], [Line])
-splitHeaders = span (\(_, line) -> isBlank line || validateHeaderFormat line)
+-- Example Input: ["#view:tree", "Buy milk @shopping", "Finish JML parser @todo", "No tag here"]
+-- Example Output: ["Buy milk @shopping", "Finish JML parser @todo", "No tag here"]
+removeHeaders :: [String] -> [String]
+removeHeaders listOfString = filter (not . validateHeaderFormat) listOfString
 
 
--- Example Input: ["#view:tree", "Buy milk @shopping", "No tag here"]
+-- Example Input: "#view:tree", "Buy milk"
+-- Example output: True, False
+containsHeader :: String -> Bool
+containsHeader string = elem '#' string
+
+
+-- Example Input: ["#view:tree", "Buy milk @shopping", "Finish JML parser @todo", "No tag here"]
 -- Example Output: ["#view:tree"]
 getHeaders :: [String] -> [String]
-getHeaders list = filter validateHeaderFormat (map snd (fst (splitHeaders (zip [1..] list))))
-
-
--- Every setting with the values it can have. The first one is the default.
-settings :: [(String, [String])]
-settings = [ ("view",  ["flat", "tree"])
-           , ("sort",  ["alphabetical", "chronological"])
-           , ("style", ["markdown", "tree"]) ]
-
-
--- Example Input: [(1, "#view:bogus"), (2, "#sort:chronological")]
--- Example Output: [Error 1 "bogus is not a value of view, use flat or tree"]
-headerErrors :: [Line] -> [Error]
-headerErrors [] = []
-headerErrors ((number, line):rest)
-    | isBlank line = headerErrors rest
-    | otherwise = case lookup key settings of
-        Nothing -> Error number ("unknown setting " ++ key ++ ", use " ++ joinOr (map fst settings)) : headerErrors rest
-        Just values
-            | value `elem` values -> headerErrors rest
-            | otherwise -> Error number (value ++ " is not a value of " ++ key ++ ", use " ++ joinOr values) : headerErrors rest
-    where
-        (key, value) = identifyHeaders line
-        joinOr = intercalate " or "
-
+getHeaders list = filter validateHeaderFormat list
 
 -- Example Input : "#view:tree"
 -- Example Output: ("view", "tree")
@@ -127,15 +178,13 @@ identifyHeaders ('#':rest) = identifyHeaders rest
 identifyHeaders header = second (drop 1) (break (== ':') header)
 
 
--- If a header is repeated, the last one wins
 -- Example Input : "view" "flat" ["#view:tree", "#sort:chronological"]
 -- Example Output: "tree"   (the default, "flat", is returned if the key is missing)
 findHeaderValue :: String -> String -> [String] -> String
 findHeaderValue key def headers =
-    case reverse [v | h <- headers, let (k, v) = identifyHeaders h, k == key] of
+    case [v | h <- headers, let (k, v) = identifyHeaders h, k == key] of
         (v:_) -> v
         []    -> def
-
 
 -- Example Input : ["#view:tree"]
 -- Example Output: "tree"
@@ -143,22 +192,79 @@ findViewValue :: [String] -> String
 findViewValue = findHeaderValue "view" "flat"
 
 
+
 -- Example Input : ["#sort:chronological"]
 -- Example Output: "chronological"
 findSortValue :: [String] -> String
 findSortValue = findHeaderValue "sort" "alphabetical"
 
-
--- Example Input : ["#style:tree"]
--- Example Output: "tree"
-findStyleValue :: [String] -> String
-findStyleValue = findHeaderValue "style" "markdown"
-
 -------------- END OF HEADER FUNCTIONS --------------
 
 
 
--------------- START OF TAG FUNCTIONS --------------
+
+-------------- START OF INDEX ASSIGNING FUNCTIONS --------------
+-- Example Input: ["@python{\n#this is python code\nif x > 5:\n\treturn x\n}@coding@mean", "this is impressive@wow@notReally", "how does this work@wowgoodlord"]
+-- Example output: [(0, "@python{\n#this is python code\nif x > 5:\n\treturn x\n}@coding@mean" ), (1, "this is impressive@wow@notReally"), (2, "how does this work@wowgoodlord")]
+assignIndex :: [String] -> [(Int, String)]
+assignIndex lignes = zip [0..] lignes
+
+
+-------------- END OF INDEX ASSIGNING FUNCTIONS --------------
+
+
+-------------- START OF PARSING FUNCTIONS --------------
+{-
+At the start of the parsing functions the string that comes from the file should look something like this
+
+[(0, "@python{\n#this is python code\nif x > 5:\n\treturn x\n}@coding@mean" ),
+(1, "this is impressive@wow@notReally"), 
+(2, "how does this work@wowgoodlord")]
+
+It should be a list of strings with each an index
+-}
+
+-- Example Input: "bold** and more"
+-- Example output: ("bold", " and more")
+-- Splits at the closing "**" (a two character delimiter, which Helper's
+-- single-element dropUntil/takeUntil cannot express).
+-- If there is no closing "**", everything is the body.
+breakBold :: String -> (String, String)
+breakBold [] = ([], [])
+breakBold ('*':'*':xs) = ([], xs)
+breakBold (c:cs) = let (body, after) = breakBold cs in (c : body, after)
+
+
+stringType :: String -> [StyledText]-> [StyledText]
+stringType [] acc = acc
+stringType ('*':'*':rest) acc =
+    let (body, after) = breakBold rest
+    in  stringType after (acc ++ [Bold body])
+stringType ('*':rest) acc =
+    stringType (dropUntil (== '*') rest) (acc ++ [Italic (takeWhile (/= '*') rest)])
+stringType s acc =
+    stringType (dropWhile (/= '*') s) (acc ++ [Plain (takeWhile (/= '*') s)])
+
+
+-- Example Input : "Hello what is going on @tag"
+-- Example output : "Hello what is going on "
+getContentString :: String -> String
+getContentString [] = []
+getContentString ('@':_) = []
+getContentString (x:xs) = x : getContentString xs
+
+-- Example Input : (0, "Hello **what** is going on @aCertainTag")
+-- Example output : Content 0 [Plain "Hello ", Bold "what", Plain " is going on "]
+parseContent :: (Int, String) -> Content
+parseContent (index, line) = Content index (stringType (getContentString line) [])
+
+-- Example input:  "Buy milk @shopping@walmart"
+-- Example output: "shopping@walmart"
+dropUntilTag :: String -> String
+dropUntilTag [] = []
+dropUntilTag ('@':xs) = xs
+dropUntilTag (_:xs) = dropUntilTag xs
+
 
 -- Example input:  "shopping@walmart"
 -- Example output: ["shopping", "walmart"]
@@ -168,318 +274,96 @@ getTags s = case break (== '@') s of
     (tag, _:rest) -> tag : getTags rest
 
 
--- Reads a chain of tags. Gives Nothing if any of the names is empty, starts with "-", or has a forbidden character.
--- Example input:  "@shopping@walmart"      and  "@well.known"  and  "bob@example"
--- Example output: Just [Tag "shopping", Tag "walmart"]  and  Nothing  and  Nothing
-parseChain :: String -> Maybe [Tag]
-parseChain ('@':rest)
-    | all isName names = Just (map Tag names)
-    where
-        names = getTags rest
-        isName name = not (null name) && take 1 name /= "-" && all isNameChar name
-parseChain _ = Nothing
-
-
--- What comes after the "}" of a raw block: a chain, or nothing
--- Example input:  "@coding"  and  ""  and  "foo"
--- Example output: Just [Tag "coding"]  and  Just []  and  Nothing
-parseTagsAfter :: String -> Maybe [Tag]
-parseTagsAfter str
-    | isBlank str = Just []
-    | otherwise   = parseChain (trimEdges str)
-
-
--- @Work and @work are the same tag. The way it is written the first time is the one that is shown.
--- Example input:  [Note c1 [Tag "Work"], Note c2 [Tag "work"]]
--- Example output: [Note c1 [Tag "Work"], Note c2 [Tag "Work"]]
-sameNames :: [Note] -> [Note]
-sameNames notes = [Note content (map firstName tags) | Note content tags <- notes]
-    where
-        firstName (Tag name) = Tag (Map.findWithDefault name (lowerCase name) names)
-        names = firstNames [name | Note _ tags <- notes, Tag name <- tags]
-
-
--- Remembers the first way each name is written. "misc" is always there, because it is the group of the notes with no tag.
--- Example input:  ["Work", "work", "WORK"]
--- Example output: fromList [("misc", "misc"), ("work", "Work")]
-firstNames :: [String] -> Map String String
-firstNames list = Map.fromListWith (\_ first -> first) (("misc", "misc") : [(lowerCase name, name) | name <- list])
-
-
-lowerCase :: String -> String
-lowerCase = map toLower
-
--------------- END OF TAG FUNCTIONS --------------
-
-
-
--------------- START OF STYLE FUNCTIONS --------------
-
--- Cuts the text of a note into plain, bold and italic parts.
--- The accumulator holds the plain text read so far.
--- Example Input: "Hello **what** is 2 * 3" ""
--- Example output: [Plain "Hello ", Bold "what", Plain " is 2 * 3"]
-parseStyle :: String -> String -> [StyledText]
-parseStyle [] acc = plainText acc
-parseStyle ('\\':c:rest) acc
-    | isEscaped c = parseStyle rest (acc ++ [c])
-parseStyle ('*':'*':rest) acc = case findClosing "**" rest [] of
-    Just (body, after) -> plainText acc ++ [Bold body] ++ parseStyle after []
-    Nothing            -> parseStyle rest (acc ++ "**")
-parseStyle ('*':rest) acc = case findClosing "*" rest [] of
-    Just (body, after) -> plainText acc ++ [Italic body] ++ parseStyle after []
-    Nothing            -> parseStyle rest (acc ++ "*")
-parseStyle (c:rest) acc = parseStyle rest (acc ++ [c])
-
-
-plainText :: String -> [StyledText]
-plainText []   = []
-plainText text = [Plain text]
-
-
--- The characters that a backslash turns into normal text
-isEscaped :: Char -> Bool
-isEscaped c = c `elem` "@*\\"
-
-
--- Reads until the closing marker. Gives Nothing if there is no match, so the marker stays as text.
--- There must be no space right after the opening marker or right before the closing one.
--- Example Input: "**" "bold** and more" ""
--- Example output: Just ("bold", " and more")
-findClosing :: String -> String -> String -> Maybe (String, String)
-findClosing _ [] _ = Nothing
-findClosing marker text@(c:cs) acc
-    | null acc && isSpace c               = Nothing
-    | marker == stars && canClose         = Just (acc, drop (length marker) text)
-    | not (null stars)                    = findClosing marker (drop (length stars) text) (acc ++ stars)
-    | c == '\\' && any isEscaped (take 1 cs) = findClosing marker (drop 1 cs) (acc ++ take 1 cs)
-    | otherwise                           = findClosing marker cs (acc ++ [c])
-    where
-        stars    = takeWhile (== '*') (take 2 text)
-        canClose = not (null acc) && not (isSpace (last acc))
-
--------------- END OF STYLE FUNCTIONS --------------
-
-
-
--------------- START OF NOTE FUNCTIONS --------------
-
--- The last word of a line is its tags, if it is a valid chain. Everything before it is the text.
--- Example Input: "Buy milk @shopping@walmart"  and  "bob@example.com"
--- Example Output: ("Buy milk", [Tag "shopping", Tag "walmart"])  and  ("bob@example.com", [])
-splitTags :: String -> (String, [Tag])
-splitTags line = case parseChain lastWord of
-    Just tags -> (trimEdges before, tags)
-    Nothing   -> (text, [])
-    where
-        text = trimEdges line
-        (before, lastWord) = case splitAtLast isSpace text of
-            Just parts -> parts
-            Nothing    -> ("", text)
-
-
--- The index is 0 here, giveIndex sets the real one at the end.
--- Example Input: [Tag "study"] "Maybe can fail @haskell"
--- Example Output: Note (Content 0 [Plain "Maybe can fail"]) [Tag "study", Tag "haskell"]
-parseLine :: [Tag] -> String -> Note
-parseLine path line = case splitTags line of
-    (text, tags) -> Note (Content 0 (parseStyle text [])) (path ++ tags)
-
--------------- END OF NOTE FUNCTIONS --------------
-
-
-
--------------- START OF BLOCK FUNCTIONS --------------
-
--- Cuts the line that opens a block into its tags and what comes after the "{"
--- Example Input: "@wow@chocolate{hello }"  and  "hello {x}"
--- Example Output: Just ([Tag "wow", Tag "chocolate"], "hello }")  and  Nothing
-splitOpener :: String -> Maybe ([Tag], String)
-splitOpener line = case break (== '{') (trimEdges line) of
-    (chain, _:rest) -> case parseChain chain of
-        Just tags -> Just (tags, rest)
-        Nothing   -> Nothing
-    _ -> Nothing
-
-
--- The names that open a raw block when they are the last tag before the "{"
-isReserved :: Tag -> Bool
-isReserved (Tag name) = lowerCase name `elem` ["python", "math", "drawing"]
-
-
--- True for a line that closes a block of notes. Nothing should follow the "}", closeBlock checks it.
--- Example input:  "}" or "  } "
--- Example output: True
-isEndBrace :: String -> Bool
-isEndBrace line = isPrefixOf "}" (trimEdges line)
-
-
--- Reads the lines one after another until a "}". The "}" is not part of the items, so it is given back
--- with the lines after it: whoever opened the block has to remove it.
--- Example Input: [Tag "wow"] [(2, "first idea"), (3, "second idea @amazing"), (4, "}"), (5, "outside")]
--- Example Output: ([ Note (Content 0 [Plain "first idea"]) [Tag "wow"]
---                  , Note (Content 0 [Plain "second idea"]) [Tag "wow", Tag "amazing"] ]
---                 , [], [(4, "}"), (5, "outside")])
-parseItems :: [Tag] -> [Line] -> Result
-parseItems _ [] = ([], [], [])
-parseItems path list@((number, line):rest)
-    | isBlank line    = parseItems path rest
-    | isEndBrace line = ([], [], list)
-    | otherwise = case parseBlock path (number, line) rest of
-        (notes, errors, left) -> addTo notes errors (parseItems path left)
-
-
--- Puts notes and errors in front of a result
-addTo :: [Note] -> [Error] -> Result -> Result
-addTo notes errors (moreNotes, moreErrors, left) = (notes ++ moreNotes, errors ++ moreErrors, left)
-
-
--- Reads one item: a raw block, a block of notes, or a note
--- Example Input: [] (1, "@wow{hello @amazing}") []
--- Example Output: ([Note (Content 0 [Plain "hello"]) [Tag "wow", Tag "amazing"]], [], [])
-parseBlock :: [Tag] -> Line -> [Line] -> Result
-parseBlock path (number, line) rest = case splitOpener line of
-    Nothing -> ([parseLine path line], [], rest)
-    Just (tags, after)
-        | any isReserved tags -> parseRawBlock path tags after (number, line) rest
-        | isBlank after       -> closeBlock number (parseItems (path ++ tags) rest)
-        | last after == '}'   -> ([parseLine (path ++ tags) (init after)], [], rest)
-        | hasTagsAfter after  -> ([parseLine path line], [Error number tagsAfterMessage], rest)
-        | otherwise           -> ([parseLine path line], [Error number openMessage], rest)
-    where
-        hasTagsAfter after = case splitAtLast (== '}') after of
-            Just (_, end) -> parseTagsAfter end /= Nothing
-            Nothing       -> False
-
-
--- Removes the "}" of a block of notes. The number is the line that opened the block.
-closeBlock :: Int -> Result -> Result
-closeBlock number (notes, errors, []) = (notes, errors ++ [Error number neverClosedMessage], [])
-closeBlock _ (notes, errors, (number, line):rest)
-    | trimEdges line == "}" = (notes, errors, rest)
-    | otherwise             = (notes, errors ++ [Error number tagsAfterMessage], rest)
-
-
-neverClosedMessage, openMessage, tagsAfterMessage, wrongTagMessage :: String
-neverClosedMessage = "this block is never closed, it needs a } on its own line"
-openMessage        = "the { is never closed on this line"
-tagsAfterMessage   = "nothing can follow the } of a block of notes, write the tags before the {"
-wrongTagMessage    = "what follows the } is not a valid tag, a tag only has letters, digits, _ and -"
-
-
--- Reads a whole file. parseItems only gives lines back when it met a "}" with no open block,
--- so it is an error and the reading continues after it.
-parseAll :: [Line] -> ([Note], [Error])
-parseAll list = case parseItems [] list of
-    (notes, errors, []) -> (notes, errors)
-    (notes, errors, (number, line):rest) -> case parseAll rest of
-        (moreNotes, moreErrors) -> ( notes ++ strayNote line ++ moreNotes
-                                   , errors ++ [Error number "this } does not close anything"] ++ moreErrors )
-    where
-        strayNote line
-            | trimEdges line == "}" = []
-            | otherwise             = [parseLine [] line]
-
--------------- END OF BLOCK FUNCTIONS --------------
-
-
-
--------------- START OF RAW BLOCK FUNCTIONS --------------
-
--- Reads a @python{, @math{ or @drawing{ block. If the block cannot be read, its line is kept as text.
--- Example Input: [] [Tag "work", Tag "python"] "x = 1}@coding" (1, "@work@python{x = 1}@coding") []
--- Example Output: ([Note (Python 0 "x = 1") [Tag "work", Tag "coding"]], [], [])
-parseRawBlock :: [Tag] -> [Tag] -> String -> Line -> [Line] -> Result
-parseRawBlock path tags after (number, line) rest
-    | isBlank after = case end of
-        [] -> makeResult bodyText [] [Error number neverClosedMessage] []
-        ((endNumber, endLine):left) -> case parseTagsAfter (drop 1 (dropWhile isSpace endLine)) of
-            Just tagsAfter -> makeResult bodyText tagsAfter [] left
-            Nothing        -> makeResult bodyText [] [Error endNumber wrongTagMessage] left
-    | otherwise = case splitAtLast (== '}') after of
-        Nothing -> ([parseLine path line], [Error number openMessage], rest)
-        Just (text, endText) -> case parseTagsAfter endText of
-            Just tagsAfter -> makeResult text tagsAfter [] rest
-            Nothing        -> ([parseLine path line], [Error number wrongTagMessage], rest)
-    where
-        indent      = takeWhile isSpace line
-        (body, end) = break (isRawEnd indent . snd) rest
-        bodyText    = cleanBody indent (map snd body)
-        kind        = last (filter isReserved tags)
-        tagsBefore  = filter (not . isReserved) tags
-        makeResult text tagsAfter errors left =
-            ( [Note (makeRaw kind text) (path ++ tagsBefore ++ tagsAfter)]
-            , orderErrors number tags ++ mathErrors number (makeRaw kind text) ++ errors
-            , left )
-
-
--- A reserved name must be the last tag before the "{"
--- Example Input: 1 [Tag "python", Tag "code"]
--- Example Output: [Error 1 "@python must be the last tag before the {"]
-orderErrors :: Int -> [Tag] -> [Error]
-orderErrors number tags = [Error number ("@" ++ name ++ " must be the last tag before the {") | Tag name <- filter isReserved (init tags)]
-
-
--- Example Input: 1 (Math 0 "(x")
--- Example Output: [Error 1 "in the formula: ( was never closed"]
-mathErrors :: Int -> Content -> [Error]
-mathErrors number (Math _ text) = map (\message -> Error number ("in the formula: " ++ message)) (findErrors (parserMath (tokenizer text) []))
-mathErrors _ _ = []
-
-
--- A raw block ends at the first "}" with the same indentation as the line that opened it
--- Example Input: "" "}@coding"  and  "" "    }"
--- Example Output: True  and  False
-isRawEnd :: String -> String -> Bool
-isRawEnd indent line = (indent ++ "}") `isPrefixOf` line
-
-
--- Removes the indentation of the opener from every line, and the blank lines at the start and at the end
--- Example Input: "    " ["", "    if x:", "", "        return x", ""]
--- Example Output: "if x:\n\n    return x"
-cleanBody :: String -> [String] -> String
-cleanBody indent body = intercalate "\n" (map (dropIndent indent) (dropBlanksAtEnd (dropWhile isBlank body)))
-    where
-        dropBlanksAtEnd list = reverse (dropWhile isBlank (reverse list))
-
-
--- A line can have less indentation than the opener. Then all of it is removed.
-dropIndent :: String -> String -> String
-dropIndent (_:is) (c:cs)
-    | isSpace c = dropIndent is cs
-dropIndent _ line = line
-
-
-makeRaw :: Tag -> String -> Content
-makeRaw (Tag name) text = case lowerCase name of
-    "python" -> Python 0 text
-    "math"   -> Math 0 text
-    _        -> Drawing 0 text
-
--------------- END OF RAW BLOCK FUNCTIONS --------------
-
-
-
--------------- START OF DOCUMENT FUNCTIONS --------------
-
--- Example Input: 2 (Note (Content 0 [Plain "Buy milk"]) [Tag "shopping"])
--- Example Output: Note (Content 2 [Plain "Buy milk"]) [Tag "shopping"]
-giveIndex :: Int -> Note -> Note
-giveIndex i (Note content tags) = Note (setIndex content) tags
-    where
-        setIndex (Content _ styled) = Content i styled
-        setIndex (Python _ text)    = Python i text
-        setIndex (Math _ text)      = Math i text
-        setIndex (Drawing _ text)   = Drawing i text
+-- Example input:  ["shopping", "walmart"]
+-- Example output: [Tag "shopping", Tag "walmart"]
+parseTags :: [String] -> [Tag]
+parseTags = map Tag
+
+
+-- Example Input: [Tag "shopping "]
+-- Example Output: [Tag "shopping"]
+trimTags :: [Tag] -> [Tag]
+trimTags [] = []
+trimTags (Tag name : xs) = Tag (trimEdges name) : trimTags xs
+
+
+-- Example Input: "shopping "
+-- Example Output: "shopping"
+trimEdges :: String -> String
+trimEdges str =
+    reverse (removeSpaces (reverse (removeSpaces str)))
+  where
+    removeSpaces [] = []
+    removeSpaces (c:xs) | isSpace c = removeSpaces xs
+    removeSpaces xs = xs
+
+
+{-
+Example input:
+@python{
+
+x = 5
+def init():
+    if x > 4:
+       return x 
+}@hello@goodbye
+
+Example output:
+Python ["hello", "goodbye"] "x = 5\ndef init()\n\t if x > 4:\n\t return x"
+-}
+parseUniqueBlock :: (Int, String) -> Note
+parseUniqueBlock (int, string) =
+    case getTagBlock string of
+        "@python"  -> Note (Python  int body) tags
+        "@math"    -> Note (Math    int body) tags
+        _          -> Note (Drawing int body) tags
+  where
+    afterOpen             = drop 1 (dropWhile (/= '{') string)
+    (_, revBefore) = break (== '}') (reverse afterOpen)
+    body                  = trimNewlines (reverse (drop 1 revBefore))
+    tags                  = trimTags (parseTags (getSpecialBlockTags string))
+    trimNewlines          = dropWhile (== '\n') . reverse . dropWhile (`elem` "\n\r ") . reverse
+
+{-
+Example input:
+@python{
+
+x = 5
+def init():
+    if x > 4:
+       return x 
+}@hello@goodbye
+
+Example output:
+["Hello", "goodbye"]
+
+-}
+getSpecialBlockTags :: String -> [String]
+getSpecialBlockTags string =
+    case dropWhile (/= '@') (reverse (takeWhile (/= '}') (reverse string))) of
+        []       -> []
+        (_:rest) -> getTags rest
+
+
+-- Example Input: (0, "Buy milk @shopping@walmart")
+-- Example Output: Note (Content 0 [Plain "Buy milk "]) [Tag "shopping", Tag "walmart"]
+-- A line with no @ gets no tags (getTags "" would otherwise give [Tag ""]).
+parseNote :: (Int, String) -> Note
+parseNote (index, line)
+    | isSpecialBlock line = parseUniqueBlock (index, line)
+    | '@' `elem` line = Note (parseContent (index, line)) (trimTags (parseTags (getTags (dropUntilTag line))))
+    | otherwise       = Note (parseContent (index, line)) []
 
 
 -- Example Input: the full text of a .jml file
--- Example Output: Document [Note ...] [Error ...], with the errors in the order of the file
+-- Example Output: Document [Note ...]
 parseDocument :: String -> Document
-parseDocument text = Document (zipWith giveIndex [0..] (sameNames notes)) (sortOn errorLine (headerErrors headers ++ errors))
-    where
-        (headers, body) = splitHeaders (zip [1..] (splitLines text))
-        (notes, errors) = parseAll body
-        errorLine (Error number _) = number
-
--------------- END OF DOCUMENT FUNCTIONS --------------
+parseDocument text =
+    Document (map parseNote
+        (assignIndex
+            (processBlocks
+                (mergeSpecialBlocks
+                    (removeHeaders
+                        (removeEmptyLines
+                            (splitLines text)))))))
+-------------- END OF PARSING FUNCTIONS --------------

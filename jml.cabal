@@ -2,18 +2,16 @@ cabal-version:      3.4
 name:               jml
 version:            0.1.0.0
 build-type:         Simple
-extra-source-files: assets/mermaid.min.js
 
 executable jml
     main-is:          Main.hs
     hs-source-dirs:   src
-    other-modules:    AST, Parser, Organizer, Tree, Render, Mermaid, Watch, Utils.Helper, Math.AST, Math.Token, Math.Tokenizer, Math.Parser, Math.Render, Python.Token, Python.Tokenizer, Python.Render 
+    other-modules:    AST, Parser, Organizer, Tree, Render, Mermaid, Utils.Helper, Math.AST, Math.Token, Math.Tokenizer, Math.Parser, Math.Render
     build-depends:    base >=4 && <5,
                       containers,
                       text,
                       bytestring,
                       file-embed,
-                      directory,
                       lucid,
                       process,
                       filepath,

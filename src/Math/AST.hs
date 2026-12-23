@@ -16,5 +16,4 @@ data Tree
     | Abs Tree                                 -- contents
     | BigOp String (Maybe Tree) (Maybe Tree)   -- symbol, lower limit, upper limit
     | Matrix [[Tree]]                          -- rows of cells
-    | Error String String                      -- message, and what is shown in red in the formula
     deriving (Show, Eq)
