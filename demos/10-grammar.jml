@@ -1,0 +1,39 @@
+#view:tree
+#sort:chronological
+#style:tree
+
+Only the last word is tags, so @this stays as text @notes
+Write to bob@example.com @notes
+End with a literal \@tag by escaping it, like \@home
+2 * 3 * 4 keeps its stars, and so does \*this\* @notes
+
+Names can have a dash @well-known
+Capitals do not matter @Well-Known
+
+@one_line{A block on one line }
+@one_line@with_tags{Its own tags continue the path @amazing}
+@one_line{Braces like {x} are fine}
+
+@outer{
+    A note in the outer block
+    @middle{
+        A note in the middle block
+        @inner{
+            A note three levels deep @extra
+        }
+        @python{
+            def f(x):
+                if x > 0:
+                    return {"a": x}
+
+                return None
+        }@code_inside
+        @math{ (a+b)/2 }@math_inside
+    }
+    Back in the outer block
+}
+
+@before@python{print("tags before and after the block")}@after
+
+#view:flat
+The line above is text, because headers only count at the top @notes

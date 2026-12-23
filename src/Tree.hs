@@ -1,4 +1,4 @@
-module Tree (insertTag, mergeTag, buildTree, sortTreeAlphabetical, sortTreeChronological) where
+module Tree (insertTag, mergeTag, buildTree, sortTreeAlphabetical, sortTreeChronological, notesFirst) where
 
 import AST
 import Organizer
@@ -44,7 +44,7 @@ extractString (ContentNode content)  = contentText content
 -- Example input:  [TagNode (Tag "zoo") [], TagNode (Tag "shopping") []]
 -- Example output: [TagNode (Tag "shopping") [], TagNode (Tag "zoo") []]
 sortTreeAlphabetical :: [DocTree] -> [DocTree]
-sortTreeAlphabetical trees = map sortChildren (sortBy (comparing extractString) trees)
+sortTreeAlphabetical trees = map sortChildren (sortBy (comparing (sortKey . extractString)) trees)
   where
     sortChildren :: DocTree -> DocTree
     sortChildren (TagNode tag children) = TagNode tag (sortTreeAlphabetical children)
@@ -65,4 +65,20 @@ sortTreeChronological trees = map sortChildren (sortBy (comparing minIndex) tree
   where
     sortChildren :: DocTree -> DocTree
     sortChildren (TagNode tag children) = TagNode tag (sortTreeChronological children)
+    sortChildren leaf = leaf
+
+
+-- Puts the notes of each tag before its nested tags, keeping the order of the rest.
+-- The markdown style needs it: a note after a nested heading would look like part of it.
+-- Example input:  [TagNode (Tag "walmart") [], ContentNode (Content 1 [Plain "Buy bread"])]
+-- Example output: [ContentNode (Content 1 [Plain "Buy bread"]), TagNode (Tag "walmart") []]
+notesFirst :: [DocTree] -> [DocTree]
+notesFirst trees = filter isNote trees ++ map sortChildren (filter (not . isNote) trees)
+  where
+    isNote :: DocTree -> Bool
+    isNote (ContentNode _) = True
+    isNote _ = False
+
+    sortChildren :: DocTree -> DocTree
+    sortChildren (TagNode tag children) = TagNode tag (notesFirst children)
     sortChildren leaf = leaf

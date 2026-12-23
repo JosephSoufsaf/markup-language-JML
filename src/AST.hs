@@ -14,7 +14,11 @@ data Content = Content Int [StyledText]
 data Tag = Tag String
     deriving (Show, Eq, Ord) 
 
-data Document = Document [Note]
+data Document = Document [Note] [Error]
+    deriving (Show, Eq)
+
+-- The line number in the file and the message
+data Error = Error Int String
     deriving (Show, Eq)
 
 data DocTree = TagNode Tag [DocTree] | ContentNode Content

@@ -1,0 +1,30 @@
+#view:flat
+#sort:chronological
+@python{x^(n+1}@never_closed
+@math{x^(n+1}@never_closed
+@python{[1 2; 3 4}@never_closed
+@math{[1 2; 3 4}@never_closed
+@python{"never closed}@never_closed
+@math{"never closed}@never_closed
+@python{x + 1)}@nothing_to_close
+@math{x + 1)}@nothing_to_close
+@python{x + 1]}@nothing_to_close
+@math{x + 1]}@nothing_to_close
+@python{/2}@missing_side
+@math{/2}@missing_side
+@python{a/}@missing_side
+@math{a/}@missing_side
+@python{x^}@missing_side
+@math{x^}@missing_side
+@python{^2}@missing_side
+@math{^2}@missing_side
+@python{root(3)}@wrong_arguments
+@math{root(3)}@wrong_arguments
+@python{sqrt}@wrong_arguments
+@math{sqrt}@wrong_arguments
+@python{abs(1, 2)}@wrong_arguments
+@math{abs(1, 2)}@wrong_arguments
+@python{1 ; 2}@misplaced
+@math{1 ; 2}@misplaced
+@python{[1, 2]}@misplaced
+@math{[1, 2]}@misplaced
