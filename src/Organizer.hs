@@ -3,16 +3,24 @@ module Organizer where
 import AST
 import qualified Data.Map as Map
 import Data.Map (Map)
+import Data.Char (toLower)
 import Data.List (sort, sortBy)
 import Data.Ord (comparing)
 
 --------------  START OF ACCESSOR FUNCTIONS --------------
 
 -- Extracts the list of notes from a document.
--- Example Input : Document [Note (Content 0 [Plain "Buy milk"]) [Tag "shopping"]]
+-- Example Input : Document [Note (Content 0 [Plain "Buy milk"]) [Tag "shopping"]] []
 -- Example Output: [Note (Content 0 [Plain "Buy milk"]) [Tag "shopping"]]
 getNotes :: Document -> [Note]
-getNotes (Document notes) = notes
+getNotes (Document notes _) = notes
+
+
+-- Extracts the list of errors from a document.
+-- Example Input : Document [] [Error 3 "this block is never closed"]
+-- Example Output: [Error 3 "this block is never closed"]
+getErrors :: Document -> [Error]
+getErrors (Document _ errors) = errors
 
 
 -- Extracts the content part of a note, ignoring its tags.
@@ -124,11 +132,18 @@ singleTagSorting :: [(Tag, [Content])] -> Map Tag [Content]
 singleTagSorting = sortContents . groupByFirstTag
 
 
+-- What the alphabetical sort compares. Capitals do not matter, so "Work" is after "apple".
+-- Example Input : "Work"
+-- Example Output: "work"
+sortKey :: String -> String
+sortKey = map toLower
+
+
 -- Flat view, alphabetical: groups sorted by tag name, notes by their text.
 sortFlatAlphabetical :: [(Tag, [Content])] -> [(Tag, [Content])]
 sortFlatAlphabetical groups =
-    sortBy (comparing (\(Tag name, _) -> name))
-           [ (tag, sortBy (comparing contentText) contents) | (tag, contents) <- groups ]
+    sortBy (comparing (\(Tag name, _) -> sortKey name))
+           [ (tag, sortBy (comparing (sortKey . contentText)) contents) | (tag, contents) <- groups ]
 
 
 -- Flat view, chronological: groups ordered by their earliest note,
