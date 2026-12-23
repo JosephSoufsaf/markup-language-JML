@@ -4,7 +4,7 @@ module Math.Render (renderFormula) where
 
 import Lucid
 import Lucid.Base (makeElement)
-import Data.Text (Text)
+import Data.Text (Text, pack)
 import Math.AST (Tree)
 import qualified Math.AST as Tree
 import Math.Token (functions)
@@ -45,6 +45,7 @@ renderMath (Tree.Root Nothing inside)     = tag "msqrt" (renderMath inside)
 renderMath (Tree.Root (Just index) inside) = tag "mroot" (renderMath inside <> renderMath index)   -- MathML wants the index last
 renderMath (Tree.BigOp name lower upper)  = renderBigOp (renderOperator (iteratorSymbol name)) lower upper
 renderMath (Tree.Matrix rows)             = renderBetween "[" "]" (tag "mtable" (mapM_ renderMatrixRow rows))
+renderMath (Tree.Error message shown)     = term "mtext" [class_ "wrong", title_ (pack message)] (toHtml shown)
 
 --------------  END OF FORMULA FUNCTIONS --------------
 

@@ -13,22 +13,55 @@ parserMath -> parserRow -> parserTerm -> parserFactor -> parserItem
 parserItem goes back up to parserRow when it finds a "(", which is how nesting works.
 
 Every function takes the tokens and gives back what it read plus the tokens it did not use.
-Mistakes are not reported yet: a missing ")" is accepted, and a stray symbol is shown as typed.
+A mistake becomes an Error inside the tree, so the rest of the formula can still be read and shown.
+findErrors collects their messages.
 -}
 
 
 --------------  START OF ROW FUNCTIONS --------------
 
 -- Reads a whole formula. A row can stop early on a stray symbol like ")",
--- so the symbol is shown as typed and the reading continues after it.
+-- so the symbol becomes an Error and the reading continues after it. A comma is fine: 1, 2, 3 is a list.
 -- The accumulator starts empty.
 -- Example input:  [Variable 'x', Operator "+", Number "1"]
 -- Example output: Row [Var 'x', Operator "+", Num "1"]
 parserMath :: [Token] -> [Tree] -> Tree
 parserMath tokens acc = case parserRow tokens acc of
     (row, [])                                 -> row
-    (Tree.Row items, Token.Structure s : rest) -> parserMath rest (items ++ [Tree.Operator [s]])
+    (Tree.Row items, Token.Structure ',' : rest) -> parserMath rest (items ++ [Tree.Operator ","])
+    (Tree.Row items, Token.Structure s : rest) -> parserMath rest (items ++ [strayError s])
     (row, _)                                  -> row
+
+
+-- Example input:  ')'  and  ';'
+-- Example output: Error "stray )" ")"  and  Error "unexpected ;" ";"
+strayError :: Char -> Tree
+strayError s
+    | s `elem` ")]" = Tree.Error ("stray " ++ [s]) [s]
+    | otherwise     = Tree.Error ("unexpected " ++ [s]) [s]
+
+
+-- Something that should be there but is not. It is shown as a red "?".
+missingError :: String -> Tree
+missingError message = Tree.Error message "?"
+
+
+-- Collects the messages of all the errors of a formula
+-- Example input:  Row [Var 'x', Error "stray )" ")"]
+-- Example output: ["stray )"]
+findErrors :: Tree -> [String]
+findErrors (Tree.Error message _)         = [message]
+findErrors (Tree.Row items)               = concatMap findErrors items
+findErrors (Tree.Group inside)            = findErrors inside
+findErrors (Tree.Fraction top bottom)     = findErrors top ++ findErrors bottom
+findErrors (Tree.Power base super)        = findErrors base ++ findErrors super
+findErrors (Tree.Subscript base sub)      = findErrors base ++ findErrors sub
+findErrors (Tree.SubSuper base sub super) = findErrors base ++ findErrors sub ++ findErrors super
+findErrors (Tree.Root index inside)       = concatMap findErrors index ++ findErrors inside
+findErrors (Tree.Abs inside)              = findErrors inside
+findErrors (Tree.BigOp _ lower upper)     = concatMap findErrors lower ++ concatMap findErrors upper
+findErrors (Tree.Matrix rows)             = concatMap (concatMap findErrors) rows
+findErrors _                              = []
 
 
 -- Tells if a token ends the current row. The token is not part of the row.
@@ -64,16 +97,26 @@ parserTerm tokens = case parserFactor tokens of
 
 
 -- Takes what is on the left of a possible "/". Each fraction becomes the left side
--- of the next one, so a/b/c is read as (a/b)/c.
+-- of the next one, so a/b/c is read as (a/b)/c. The right side can start with a sign, like in x/-2.
 -- Example input:  [Operator "/", Variable 'b'] (Var 'a')
 -- Example output: (Fraction (Var 'a') (Var 'b'), [])
 parserFraction :: [Token] -> Tree -> (Tree, [Token])
-parserFraction (Token.Operator "/" : ts) left = case parserFactor ts of
+parserFraction (Token.Operator "/" : ts) left = case parserSide ts of
     (right, rest) -> parserFraction rest (Tree.Fraction (dropGroup left) (dropGroup right))
 parserFraction tokens left = (left, tokens)
 
 
--- Removes the parentheses around a side of a fraction, because they are not shown
+-- Reads what is under a "/": one factor, with an optional sign in front
+-- Example input:  [Operator "-", Number "2", Operator "+"]
+-- Example output: (Row [Operator "-", Num "2"], [Operator "+"])
+parserSide :: [Token] -> (Tree, [Token])
+parserSide (Token.Operator o : ts)
+    | isSign o = case parserFactor ts of
+        (factor, rest) -> (Tree.Row [Tree.Operator o, factor], rest)
+parserSide tokens = parserFactor tokens
+
+
+-- Removes the parentheses around a side of a fraction or around a power, because they are not shown
 -- Example input:  Group (Row [Var 'x', Operator "+", Num "1"])
 -- Example output: Row [Var 'x', Operator "+", Num "1"]
 dropGroup :: Tree -> Tree
@@ -102,14 +145,16 @@ parserFactor tokens = case parserItem tokens of
     (base, rest) -> (base, rest)
 
 
--- Reads what comes after a "^" or a "_": one item, with an optional sign in front
+-- Reads what comes after a "^" or a "_": one item, with an optional sign in front.
+-- The parentheses of x^(n+1) are not shown.
 -- Example input:  [Operator "-", Variable 'x']
 -- Example output: (Row [Operator "-", Var 'x'], [])
 parserScript :: [Token] -> (Tree, [Token])
 parserScript (Token.Operator o : ts)
     | isSign o = case parserItem ts of
         (item, rest) -> (Tree.Row [Tree.Operator o, item], rest)
-parserScript tokens = parserItem tokens
+parserScript tokens = case parserItem tokens of
+    (item, rest) -> (dropGroup item, rest)
 
 
 isSign :: String -> Bool
@@ -125,11 +170,12 @@ isSign o = o `elem` ["+", "-"]
 -- Example input:  [Structure '(', Variable 'x', Structure ')', Number "2"]
 -- Example output: (Group (Row [Var 'x']), [Number "2"])
 parserItem :: [Token] -> (Tree, [Token])
-parserItem [] = (Tree.Row [], [])
+parserItem [] = (missingError "the formula ended too early", [])
 parserItem (Token.Variable v:ts) = (Tree.Var v, ts)
 parserItem (Token.Number n:ts) = (Tree.Num n, ts)
 parserItem (Token.Name n:ts) = (Tree.Name n, ts)
 parserItem (Token.Text t:ts) = (Tree.TextNode t, ts)
+parserItem (Token.Operator "/":ts) = (Tree.Error "unexpected /" "/", ts)     -- a "/" with nothing before it
 parserItem (Token.Operator o:ts) = (Tree.Operator o, ts)
 parserItem (Token.Functions f:ts) = parserFunction f ts
 parserItem (Token.Iterator i:ts) = parserIterator i ts
@@ -137,8 +183,8 @@ parserItem (Token.Structure '(':ts) = case parserGroup ts [] of
     (items, rest) -> (Tree.Group (Tree.Row items), rest)
 parserItem (Token.Structure '[':ts) = parserMatrix ts []
 parserItem tokens@(t@(Token.Structure s):ts)
-    | isRowEnd t = (Tree.Row [], tokens)        -- nothing to read, the ")" belongs to someone else
-    | otherwise  = (Tree.Operator [s], ts)      -- a "^" or "_" with nothing before it
+    | isRowEnd t = (missingError ("something is missing before " ++ [s]), tokens)     -- the ")" belongs to someone else
+    | otherwise  = (strayError s, ts)                                                 -- a "^" or "_" with nothing before it
 
 
 -- Reads the inside of ( ) and removes the ")". The "(" has already been dropped.
@@ -149,8 +195,8 @@ parserGroup :: [Token] -> [Tree] -> ([Tree], [Token])
 parserGroup tokens acc = case parserRow tokens acc of
     (Tree.Row items, Token.Structure ')' : rest) -> (items, rest)
     (Tree.Row items, Token.Structure ',' : rest) -> parserGroup rest (items ++ [Tree.Operator ","])
-    (Tree.Row items, rest)                       -> (items, rest)
-    (tree, rest)                                 -> ([tree], rest)
+    (Tree.Row items, Token.Structure ';' : rest) -> parserGroup rest (items ++ [strayError ';'])
+    (tree, rest)                                 -> ([tree, missingError "( was never closed"], rest)
 
 
 -- Cuts a list of items in two at the first operator with that name
@@ -161,19 +207,42 @@ splitItems name items = case break (== Tree.Operator name) items of
     (before, after) -> (before, drop 1 after)
 
 
--- sqrt, abs and root need a "(". The others (sin, cos, ...) are only a name,
--- and so is sqrt when there is no "(" after it.
+-- sqrt and abs need a "(" and one argument, root needs a "(" and two.
+-- The others (sin, cos, ...) are only a name.
 -- Example input:  "sqrt" [Structure '(', Variable 'x', Structure ')']
 -- Example output: (Root Nothing (Row [Var 'x']), [])
 parserFunction :: String -> [Token] -> (Tree, [Token])
 parserFunction name (Token.Structure '(' : ts)
-    | name == "sqrt" = (Tree.Root Nothing (Tree.Row items), rest)
-    | name == "abs"  = (Tree.Abs (Tree.Row items), rest)
-    | name == "root" = (Tree.Root (Just (Tree.Row index)) (Tree.Row contents), rest)
+    | name == "sqrt" && count == 1 = (Tree.Root Nothing (Tree.Row items), rest)
+    | name == "abs" && count == 1  = (Tree.Abs (Tree.Row items), rest)
+    | name == "root" && count == 2 = (Tree.Root (Just (Tree.Row index)) (Tree.Row contents), rest)
+    | name == "root"               = (wrongCount "root takes two arguments", rest)
+    | needsArguments name          = (wrongCount (name ++ " takes one argument"), rest)
     where
-        (items, rest)     = parserGroup ts []
-        (index, contents) = splitItems "," items
-parserFunction name tokens = (Tree.Name name, tokens)
+        (items, rest)      = parserGroup ts []
+        (index, contents)  = splitItems "," items
+        count              = countArguments items
+        wrongCount message = Tree.Row [Tree.Error message name, Tree.Group (Tree.Row items)]
+parserFunction name tokens
+    | needsArguments name = (Tree.Error (name ++ " must be followed by (") name, tokens)
+    | otherwise           = (Tree.Name name, tokens)
+
+
+needsArguments :: String -> Bool
+needsArguments name = name `elem` ["sqrt", "abs", "root"]
+
+
+-- Counts the arguments between the commas. An empty one makes the count 0, because it is always a mistake.
+-- Example input:  [Num "3", Operator ",", Var 'x']
+-- Example output: 2
+countArguments :: [Tree] -> Int
+countArguments items
+    | null before                       = 0
+    | Tree.Operator "," `notElem` items = 1
+    | countArguments after == 0         = 0
+    | otherwise                         = 1 + countArguments after
+    where
+        (before, after) = splitItems "," items
 
 
 -- Reads the limits of sum, prod, int and lim if there is a "(" right after the name
@@ -206,7 +275,7 @@ parserMatrix :: [Token] -> [[Tree]] -> (Tree, [Token])
 parserMatrix tokens acc = case parserCells tokens [] of
     (cells, Token.Structure ';' : rest) -> parserMatrix rest (acc ++ [cells])
     (cells, Token.Structure ']' : rest) -> (Tree.Matrix (acc ++ [cells]), rest)
-    (cells, rest)                       -> (Tree.Matrix (acc ++ [cells]), rest)
+    (cells, rest)                       -> (Tree.Matrix (acc ++ [cells ++ [missingError "[ was never closed"]]), rest)
 
 
 -- Reads the cells of one line. Works like parserRow, but keeps the cells apart.
@@ -214,6 +283,7 @@ parserMatrix tokens acc = case parserCells tokens [] of
 -- Example output: ([Num "1", Row [Operator "-", Num "2"]], [Structure ']'])
 parserCells :: [Token] -> [Tree] -> ([Tree], [Token])
 parserCells [] acc = (acc, [])
+parserCells (Token.Structure ',':ts) acc = parserCells ts (acc ++ [strayError ','])
 parserCells tokens@(t:_) acc
     | isRowEnd t = (acc, tokens)
     | otherwise = case parserCell tokens of
