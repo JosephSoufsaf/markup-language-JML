@@ -18,13 +18,16 @@ A Note is the fundamental unit of the language.
 It follows the usual markup language structure.
 
 - Parses a file into notes, assigning each one a number based on its position in the file.
-- Reads optional settings written at the top of the file to decide which view and sort order to use.
+- Reads optional settings written at the top of the file to decide which view, sort order and style to use.
+- Reports every mistake with its line number, without stopping: the notes that can be read are still shown.
 - Organizes the notes into a view (currently a flat view grouped by tag, and a tree view nested by tag).
 - Sorts the chosen view, either alphabetically or by the order the notes were originally written in.
 - Renders the view directly to HTML with Haskell, no intermediate file or second language involved.
 - The main program opens the rendered HTML file in the browser.
 
-AST -> Parser -> Organizer/Tree -> Tree -> Main
+Text -> Parser -> Organizer/Tree -> Render -> HTML page
+
+Math and Python blocks have their own tokenizer and render, in the Math and Python folders.
 
 # How to use it
 
@@ -44,9 +47,53 @@ Compile the project. This produces an executable named jml (jml.exe on Windows).
 jml.exe notes.jml
 ```
 
-This reads notes.jml, organizes the notes, writes the result to output.html, and opens it in your default browser automatically. Each tag section is collapsible, click it to expand or hide its contents.
+This reads notes.jml, organizes the notes, writes the result to notes.html (next to your file), and opens it in your default browser automatically. Each tag section is collapsible, click it to expand or hide its contents. The page is a single file that works offline.
+
+While you are writing, use watch mode. The page updates by itself every time you save, until you press Ctrl+C:
+
+```
+jml.exe --watch notes.jml
+```
+
+During development, the same commands are "cabal run jml -- notes.jml" and "cabal run jml -- --watch notes.jml".
 
 Running it by name from any folder currently requires adding it to your PATH environment variable yourself. An installer that does this automatically is planned but not built yet.
+
+# Blocks
+
+A block gives several notes the same tags, written once. Blocks can be inside other blocks.
+
+```
+@study{
+    Read chapter 3
+    Do the exercises @homework
+    @haskell{
+        Maybe is how you say "this can fail"
+    }
+}
+```
+
+Three names are special when they are written right before a {. What is inside is not split into notes:
+
+- @python shows code with colors.
+- @math shows a formula, written with a normal keyboard. It is drawn with MathML.
+- @drawing shows a Mermaid diagram.
+
+```
+@python{
+def area(r):
+    return 3.14 * r ** 2
+}@code
+
+@math{ x = (-b +- sqrt(b^2 - 4*a*c)) / (2*a) }@formulas
+
+@drawing{
+flowchart LR
+    Idea --> Tag --> View
+}@diagrams
+```
+
+Notes can also have **bold** and *italic* text. The full syntax is in documentation/grammar.md, and the demos folder has an example of everything.
 
 # Settings at the top of a file
 
@@ -67,7 +114,11 @@ sort chooses the order notes and groups appear in:
 - alphabetical (the default if not set)
 - chronological, meaning the order the notes were originally written in the file
 
-If a setting is left out, or the value isn't recognized, the default is used instead.
+style chooses what the page looks like:
+- markdown (the default if not set), with tags as headings and notes as bullet points
+- tree, with lines that connect each tag to what is inside it
+
+If a setting is left out, the default is used instead. If the value isn't recognized, the default is used too, and the page shows an error.
 
 # How organization works
 
@@ -81,5 +132,5 @@ Chronological sorting orders tags and notes by when they were first written in t
 
 # Drawing (Sort of but not really)
 
-Mermaid is in progress of being integrated. The tool mermaid will be used to let users to create charts and diagrams. It will use Mermaid source. 
+Charts and diagrams are made with Mermaid: write Mermaid source inside a @drawing block. The library is in the assets folder and is copied into the program when it is compiled, so diagrams work offline.
 

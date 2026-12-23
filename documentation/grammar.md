@@ -21,7 +21,7 @@ Blank lines are ignored. The text of a note is trimmed.
 
 ## 2. Tags
 
-A tag is `@` followed by a **name**. A name is made of letters, digits and `_` (accented letters are fine). Nothing else: no spaces, no `-`, no `.`.
+A tag is `@` followed by a **name**. A name is made of letters, digits, `_` and `-` (accented letters are fine), and it cannot start with `-`. Nothing else: no spaces, no `.`.
 
 Several tags are written **together, with no spaces**. This is a **chain**, and it reads parent first:
 
@@ -32,21 +32,24 @@ Several tags are written **together, with no spaces**. This is a **chain**, and 
 
 In `@a@b`, `a` is the parent of `b`.
 
+Capitals do not matter: `@Work` and `@work` are the same tag. It is shown the way it is written the first time in the file.
+
 ### Where the tags go on a note line
 
 The **last word** of the line is the chain, if it is a valid chain. Everything before it is the text. If the last word is not a valid chain, the whole line is text and the note has no tags.
 
-| Line                             | Text                   | Tags      |
-| -------------------------------- | ---------------------- | --------- |
-| `something is written @category` | `something is written` | category  |
-| `@wow @chocolate`                | `@wow`                 | chocolate |
-| `hello @a more text`             | whole line             | none      |
-| `bob@example.com`                | whole line             | none      |
-| `hello @python`                  | `hello`                | python    |
-| `hello @`                        | whole line             | none      |
-| `hello @a@`                      | whole line             | none      |
-| `hello @well-known`              | whole line             | none      |
-| `@a`                             | (empty)                | a         |
+| Line                             | Text                   | Tags       |
+| -------------------------------- | ---------------------- | ---------- |
+| `something is written @category` | `something is written` | category   |
+| `@wow @chocolate`                | `@wow`                 | chocolate  |
+| `hello @a more text`             | whole line             | none       |
+| `bob@example.com`                | whole line             | none       |
+| `hello @python`                  | `hello`                | python     |
+| `hello @`                        | whole line             | none       |
+| `hello @a@`                      | whole line             | none       |
+| `hello @well-known`              | `hello`                | well-known |
+| `hello @well.known`              | whole line             | none       |
+| `@a`                             | (empty)                | a          |
 
 An `@` with no name after it is never a tag, so there are no empty tags.
 
@@ -217,12 +220,12 @@ An **item** is one number, variable, name, text, sign, group `( )`, matrix `[ ]`
 | ---------------- | --------------------------------------------------- |
 | `a/b`            | a stacked fraction                                  |
 | `(x+1)/(x-1)`    | a fraction; the parentheses are not shown           |
-| `x^2`, `x^(n+1)` | superscript                                         |
-| `x_i`, `x_(i+1)` | subscript                                           |
+| `x^2`, `x^(n+1)` | superscript; the parentheses are not shown          |
+| `x_i`, `x_(i+1)` | subscript; the parentheses are not shown            |
 | `x_i^2`, `x^2_i` | both on the same symbol (the order does not matter) |
 | `e^-x`           | a `-` or `+` is allowed right after `^` or `_`      |
 
-`/` takes **one factor** on each side, so:
+`/` takes **one factor** on each side, and the one on the right can start with a `-` or a `+`, so:
 
 | You type    | It is read as       | Because                                   |
 | ----------- | ------------------- | ----------------------------------------- |
@@ -230,6 +233,7 @@ An **item** is one number, variable, name, text, sign, group `( )`, matrix `[ ]`
 | `x^2/3`     | `(x^2)/3`           | the factor on the left includes its `^2`  |
 | `a/b^2`     | `a/(b^2)`           | the factor on the right includes its `^2` |
 | `a/b/c`     | `(a/b)/c`           | left to right                             |
+| `x/-2`      | `x/(-2)`            | a sign is allowed right after `/`         |
 | `n*(n+1)/2` | `n*` then `(n+1)/2` | `(n+1)` is the single item before the `/` |
 
 To put a whole product or sum on one side of a fraction, group it: `(n*(n+1))/2`.
@@ -248,7 +252,7 @@ Greek letters are written as their English name (see the table in 6.1). A capita
 
 ### Groups and commas
 
-`( ... )` groups. The parentheses are shown, except around a side of a fraction. Commas inside parentheses are kept and shown: `(1, 2)`. A comma only separates arguments in `root(3, x)` and never in the limits of a big operator.
+`( ... )` groups. The parentheses are shown, except around a side of a fraction and right after `^` or `_`. Commas are kept and shown, with or without parentheses: `(1, 2)` and `1, 2, ..., n`. A comma only separates arguments in `root(3, x)` and never in the limits of a big operator.
 
 ### Functions
 
@@ -304,7 +308,7 @@ A formula that cannot be read is an error, reported with the line of its `@math`
 | a `(` that is never closed                       | `x^(n+1`         | `( was never closed`                 |
 | a `[` that is never closed                       | `[1 2; 3 4`      | `[ was never closed`                 |
 | a `)` or `]` with nothing to close               | `x + 1)`         | `stray )`                            |
-| a `;` or `,` outside of its brackets             | `1 ; 2`          | `unexpected ;`                       |
+| a `;` outside of `[ ]`, or a `,` inside of them  | `1 ; 2`          | `unexpected ;`                       |
 | `/`, `^` or `_` with nothing on one side         | `/2`, `a/`, `x^` | `unexpected /`, or the formula ended |
 | `sqrt`, `root` or `abs` with the wrong arguments | `root(3)`        | `root takes two arguments`           |
 | `sqrt`, `root` or `abs` with no `(` after it     | `sqrt`           | `sqrt must be followed by (`         |
@@ -324,10 +328,11 @@ Headers choose how the notes are shown. They go at the **top** of the file, befo
 #sort:chronological
 ```
 
-| Key    | Values                          | Default        |
-| ------ | ------------------------------- | -------------- |
-| `view` | `flat`, `tree`                  | `flat`         |
-| `sort` | `alphabetical`, `chronological` | `alphabetical` |
+| Key     | Values                          | Default        |
+| ------- | ------------------------------- | -------------- |
+| `view`  | `flat`, `tree`                  | `flat`         |
+| `sort`  | `alphabetical`, `chronological` | `alphabetical` |
+| `style` | `markdown`, `tree`              | `markdown`     |
 
 - A key or value that is not in the table is an error.
 - If a header is repeated, the last one wins.
@@ -338,6 +343,8 @@ Headers choose how the notes are shown. They go at the **top** of the file, befo
 
 - **Flat view:** each note is filed under its **first** tag. Notes with no tag go under `misc`, shown last.
 - **Tree view:** each note sits at the end of its **whole** path, so `@a@b` is nested in `a`, then in `b`.
+- **Markdown style:** tags are headings and notes are bullet points. The notes of a tag come before the tags nested in it.
+- **Tree style:** lines connect each tag to what is inside it, and raw blocks are framed.
 - **Alphabetical:** tags and notes sorted by name or text.
 - **Chronological:** tags ordered by their first note, and notes in the order they were written.
 
@@ -379,10 +386,10 @@ something is written @category
 @drawing{
 graph TD
   Idea-->Tag-->View
-}@how-it-works
+}@how.it.works
 ```
 
-(The last tag is a mistake on purpose: `how-it-works` contains `-`, so `}@how-it-works` is not a valid chain, and the compiler reports it on that line.)
+(The last tag is a mistake on purpose: `how.it.works` contains `.`, so `}@how.it.works` is not a valid chain, and the compiler reports it on that line.)
 
 ## 11. The grammar, formally
 
@@ -393,7 +400,7 @@ item         = blank | note | notes-block | raw-block ;
 
 note         = [ text ] , [ chain ] , EOL ;        (* the chain is the last word *)
 chain        = "@" , name , { "@" , name } ;
-name         = ( letter | digit | "_" ) , { letter | digit | "_" } ;
+name         = ( letter | digit | "_" ) , { letter | digit | "_" | "-" } ;
 
 notes-block  = one-line | multi-line ;
 one-line     = chain , "{" , [ text ] , [ chain ] , "}" , EOL ;
@@ -408,9 +415,9 @@ reserved     = "python" | "math" | "drawing" ;
 The body of an `@math` block:
 
 ```
-math         = row ;
+math         = row , { "," , row } ;
 row          = { term } ;                (* stops at ")" "]" ";" "," or the end *)
-term         = factor , { "/" , factor } ;
+term         = factor , { "/" , [ sign ] , factor } ;
 factor       = item , [ scripts ] ;
 scripts      = "_" , script , [ "^" , script ]
              | "^" , script , [ "_" , script ] ;
@@ -431,8 +438,6 @@ bigname      = "sum" | "prod" | "int" | "lim" ;
 
 ## 12. Decisions not made yet
 
-- Should `@Work` and `@work` be the same tag? (Today: no, they differ.)
-- Should `-` be allowed in tag names? (Today: no.)
 - Should an empty note be drawn as nothing instead of an empty paragraph?
 - Should a raw body lose the opener's indentation (today) or the common indentation of its lines?
 - Should the big operators (`sum`, `prod`, `int`, `lim`) keep the `name(a..b)` form, or use something else?
