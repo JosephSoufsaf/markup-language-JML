@@ -8,18 +8,16 @@ import Data.Text (Text, pack)
 import Math.AST (Tree)
 import qualified Math.AST as Tree
 import Math.Token (functions)
-import Math.Tokenizer (tokenizer)
-import Math.Parser (parserMath)
 
 
 --------------  START OF FORMULA FUNCTIONS --------------
 
--- Takes the text of an @math block all the way to HTML: tokenizer, then parser, then render.
+-- Puts the MathML of a whole formula in its math tag.
 -- This is the only function the rest of the project needs.
--- Example input:  "x + 1"
+-- Example input:  Row [Var 'x', Operator "+", Num "1"]
 -- Example output: <math display="block"><mrow><mi>x</mi><mo>+</mo><mn>1</mn></mrow></math>
-renderFormula :: String -> Html ()
-renderFormula text = term "math" [term "display" "block"] (renderMath (parserMath (tokenizer text) []))
+renderFormula :: Tree -> Html ()
+renderFormula tree = term "math" [term "display" "block"] (renderMath tree)
 
 
 -- Turns a tree into MathML. Every case gives back exactly ONE element,

@@ -69,8 +69,8 @@ buildPage filename extra = do
             let sortedTree = case sortChoice of
                                 "chronological" -> sortTreeChronological builtTree
                                 _               -> sortTreeAlphabetical builtTree
-            let finalTree = if styleChoice == "tree" then sortedTree else notesFirst sortedTree
-            renderToFile outputFile (renderPage hasDrawing styleChoice errors (renderTree finalTree <> extra))
+            let inFileOrder = styleChoice == "tree" && sortChoice == "chronological"
+            renderToFile outputFile (renderPage hasDrawing styleChoice errors (renderTree inFileOrder sortedTree <> extra))
         else do
             let grouped = Map.toList (singleTagSorting (notesToPairs notes))
             let sorted = case sortChoice of

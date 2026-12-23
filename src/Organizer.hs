@@ -122,7 +122,7 @@ contentText (Content _ styled) = concatMap styledText styled
     styledText (Bold s)   = s
     styledText (Plain s)  = s
 contentText (Python _ text)    = text
-contentText (Math _ text)      = text
+contentText (Math _ text _)      = text
 contentText (Drawing _ text)   = text
 
 

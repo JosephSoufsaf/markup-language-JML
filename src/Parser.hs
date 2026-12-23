@@ -420,10 +420,10 @@ orderErrors :: Int -> [Tag] -> [Error]
 orderErrors number tags = [Error number ("@" ++ name ++ " must be the last tag before the {") | Tag name <- filter isReserved (init tags)]
 
 
--- Example Input: 1 (Math 0 "(x")
+-- Example Input: 1 (Math 0 "(x" (the tree of (x))
 -- Example Output: [Error 1 "in the formula: ( was never closed"]
 mathErrors :: Int -> Content -> [Error]
-mathErrors number (Math _ text) = map (\message -> Error number ("in the formula: " ++ message)) (findErrors (parserMath (tokenizer text) []))
+mathErrors number (Math _ _ tree) = map (\message -> Error number ("in the formula: " ++ message)) (findErrors tree)
 mathErrors _ _ = []
 
 
@@ -453,7 +453,7 @@ dropIndent _ line = line
 makeRaw :: Tag -> String -> Content
 makeRaw (Tag name) text = case lowerCase name of
     "python" -> Python 0 text
-    "math"   -> Math 0 text
+    "math"   -> Math 0 text (parserMath (tokenizer text) [])
     _        -> Drawing 0 text
 
 -------------- END OF RAW BLOCK FUNCTIONS --------------
@@ -469,7 +469,7 @@ giveIndex i (Note content tags) = Note (setIndex content) tags
     where
         setIndex (Content _ styled) = Content i styled
         setIndex (Python _ text)    = Python i text
-        setIndex (Math _ text)      = Math i text
+        setIndex (Math _ text tree) = Math i text tree
         setIndex (Drawing _ text)   = Drawing i text
 
 

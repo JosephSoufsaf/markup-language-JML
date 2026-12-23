@@ -7,7 +7,9 @@ import AST
 import Math.Render (renderFormula)
 import Python.Render (renderPython)
 import Mermaid (mermaidScript)
+import Tree (minIndex)
 import Control.Monad (when)
+import Data.List (sortOn)
 import Data.Text (Text)
 
 defaultStyle :: Html ()
@@ -108,7 +110,7 @@ renderBox = div_ [class_ "node"]
 renderContent :: Content -> Html ()
 renderContent (Content _ styled) = p_ (renderStyled styled)
 renderContent (Python _ text)    = pre_ [class_ "code"] (code_ (renderPython text))
-renderContent (Math _ text)      = div_ [class_ "math"] (renderFormula text)
+renderContent (Math _ _ tree)      = div_ [class_ "math"] (renderFormula tree)
 renderContent (Drawing _ text)   = pre_ [class_ "mermaid"] (toHtml text)
 
 renderMap :: [(Tag, [Content])] -> Html ()
@@ -118,10 +120,16 @@ renderMap = mapM_ renderGroup
     renderGroup (Tag tag, contents) =
         details_ [open_ "open"] (summary_ (toHtml tag) <> mapM_ (renderBox . renderContent) contents)
 
-renderTree :: [DocTree] -> Html ()
-renderTree = mapM_ (renderBox . renderNode)
+-- Shows what is inside the root. A tag shows its own notes, then its nested tags.
+-- If inFileOrder is True, the notes and the tags are mixed in the order they were written.
+renderTree :: Bool -> DocTree -> Html ()
+renderTree inFileOrder (TagNode _ notes tags)
+    | inFileOrder = mapM_ (renderBox . snd) (sortOn fst (noteItems ++ tagItems))
+    | otherwise   = mapM_ (renderBox . snd) (noteItems ++ tagItems)
   where
+    noteItems = [(contentIndex note, renderContent note) | note <- notes]
+    tagItems  = [(minIndex node, renderNode node) | node <- tags]
+
     renderNode :: DocTree -> Html ()
-    renderNode (TagNode (Tag name) children) =
-        details_ [open_ "open"] (summary_ (toHtml name) <> mapM_ (renderBox . renderNode) children)
-    renderNode (ContentNode content) = renderContent content
+    renderNode node@(TagNode (Tag name) _ _) =
+        details_ [open_ "open"] (summary_ (toHtml name) <> renderTree inFileOrder node)
