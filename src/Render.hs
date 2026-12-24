@@ -1,19 +1,18 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Render (renderMap, renderTree, renderPage, defaultStyle) where
+module Render (renderTree, renderPage, defaultStyle) where
 
 import Lucid
 import AST
 import Math.Render (renderFormula)
 import Python.Render (renderPython)
 import Mermaid (mermaidScript)
-import Tree (minIndex)
+import Tree (mixInPlace)
 import Control.Monad (when)
-import Data.List (sortOn)
 import Data.Text (Text)
 
 defaultStyle :: Html ()
-defaultStyle = style_ (commonStyle <> markdownStyle <> treeStyle)
+defaultStyle = style_ (commonStyle <> pageStyle <> treeStyle)
 
 -- What both styles share: colors, fonts, code blocks, formulas and drawings.
 commonStyle :: Text
@@ -40,17 +39,18 @@ commonStyle =
         \.wrong { color: #ff7b72; } \
         \div.math math { width: fit-content; margin: 0; } "
 
--- #style:markdown looks like a Markdown preview: tags are headings, smaller at
+-- #style:page looks like a Markdown preview: tags are headings, smaller at
 -- each level, notes are a bullet list, and everything starts on the left.
-markdownStyle :: Text
-markdownStyle =
-        ".markdown summary { position: relative; font-size: 24px; margin: 32px 0 14px; padding-bottom: 7px; border-bottom: 1px solid #38393b; } \
-        \.markdown details details > summary { font-size: 19px; margin: 24px 0 10px; padding-bottom: 0; border-bottom: none; } \
-        \.markdown details details details > summary { font-size: 16px; margin: 20px 0 8px; } \
-        \.markdown summary::before { position: absolute; left: -22px; opacity: 0; } \
-        \.markdown summary:hover::before, .markdown summary:focus-visible::before, .markdown details:not([open]) > summary::before { opacity: 1; } \
-        \.markdown p { display: list-item; list-style: disc; margin: 4px 0 4px 24px; } \
-        \.markdown p::marker { color: #85888c; } "
+pageStyle :: Text
+pageStyle =
+        ".page summary { position: relative; font-size: 24px; margin: 32px 0 14px; padding-bottom: 7px; border-bottom: 1px solid #38393b; } \
+        \.page details details > summary { font-size: 19px; margin: 24px 0 10px; padding-bottom: 0; border-bottom: none; } \
+        \.page details details details > summary { font-size: 16px; margin: 20px 0 8px; } \
+        \.page summary::before { position: absolute; left: -22px; opacity: 0; } \
+        \.page summary:hover::before, .page summary:focus-visible::before, .page details:not([open]) > summary::before { opacity: 1; } \
+        \.page p { display: list-item; list-style: disc; margin: 4px 0 4px 24px; } \
+        \.page p::marker { color: #85888c; } \
+        \body.page > .node:has(> details) + .node:not(:has(> details)) { margin-top: 32px; padding-top: 16px; border-top: 1px solid #38393b; } "
 
 -- #style:tree looks like a folder tree: lines connect each tag to what is inside it,
 -- and the special blocks (code, formulas and drawings) are framed.
@@ -72,7 +72,7 @@ treeStyle =
 
 -- Wraps the body in a complete HTML document.
 -- Mermaid is big, so it is only added when the page has a drawing.
--- The style is the value of the #style header. Anything but "tree" is markdown.
+-- The style is the value of the #style header. Anything but "tree" is page.
 renderPage :: Bool -> String -> [Error] -> Html () -> Html ()
 renderPage hasDrawing style errors body = doctypehtml_ $ do
     head_ $ do
@@ -83,7 +83,7 @@ renderPage hasDrawing style errors body = doctypehtml_ $ do
     body_ [class_ styleClass] (renderErrors errors <> body)
   where
     styleClass :: Text
-    styleClass = if style == "tree" then "tree" else "markdown"
+    styleClass = if style == "tree" then "tree" else "page"
 
 -- The box at the top of the page. There is no box when there are no errors.
 renderErrors :: [Error] -> Html ()
@@ -113,23 +113,22 @@ renderContent (Python _ text)    = pre_ [class_ "code"] (code_ (renderPython tex
 renderContent (Math _ _ tree)      = div_ [class_ "math"] (renderFormula tree)
 renderContent (Drawing _ text)   = pre_ [class_ "mermaid"] (toHtml text)
 
-renderMap :: [(Tag, [Content])] -> Html ()
-renderMap = mapM_ renderGroup
-  where
-    renderGroup :: (Tag, [Content]) -> Html ()
-    renderGroup (Tag tag, contents) =
-        details_ [open_ "open"] (summary_ (toHtml tag) <> mapM_ (renderBox . renderContent) contents)
+-- Shows the whole page. The notes with no tag stay where they were written, between the tags.
+renderTree :: String -> DocTree -> Html ()
+renderTree style (TagNode _ notes tags) = mapM_ (renderItem style) (mixInPlace notes tags)
 
--- Shows what is inside the root. A tag shows its own notes, then its nested tags.
--- If inFileOrder is True, the notes and the tags are mixed in the order they were written.
-renderTree :: Bool -> DocTree -> Html ()
-renderTree inFileOrder (TagNode _ notes tags)
-    | inFileOrder = mapM_ (renderBox . snd) (sortOn fst (noteItems ++ tagItems))
-    | otherwise   = mapM_ (renderBox . snd) (noteItems ++ tagItems)
-  where
-    noteItems = [(contentIndex note, renderContent note) | note <- notes]
-    tagItems  = [(minIndex node, renderNode node) | node <- tags]
 
-    renderNode :: DocTree -> Html ()
-    renderNode node@(TagNode (Tag name) _ _) =
-        details_ [open_ "open"] (summary_ (toHtml name) <> renderTree inFileOrder node)
+-- Example input:  "page" (Left (Content 0 [Plain "Buy milk"]))
+-- Example output: <div class="node"><p>Buy milk</p></div>
+renderItem :: String -> Either Content DocTree -> Html ()
+renderItem _ (Left note)      = renderBox (renderContent note)
+renderItem style (Right node) = renderBox (renderTag style node)
+
+
+-- Shows a tag and what is inside it. The page style has no indentation, so the notes of a tag come
+-- before its nested tags. After a nested heading, they would look like part of it.
+renderTag :: String -> DocTree -> Html ()
+renderTag style (TagNode (Tag name) notes tags) =
+    details_ [open_ "open"] (summary_ (toHtml name) <> mapM_ (renderItem style) items)
+  where
+    items = if style == "tree" then mixInPlace notes tags else map Left notes ++ map Right tags

@@ -1,6 +1,6 @@
 # jml syntax
 
-A `.jml` file is a list of notes, written in the order you think of them. Tags say where each note belongs. The compiler builds the organized views from the tags, and the file itself is never rearranged.
+A `.jml` file is a list of notes, written in the order you think of them. Tags say where each note belongs. The compiler builds the organized page from the tags, and the file itself is never rearranged.
 
 ## 1. Notes
 
@@ -324,29 +324,27 @@ The page uses MathML, which browsers draw themselves, so it works offline and ne
 Headers choose how the notes are shown. They go at the **top** of the file, before the first note.
 
 ```
-#view:tree
-#sort:chronological
+#style:tree
+#order:name
 ```
 
-| Key     | Values                          | Default        |
-| ------- | ------------------------------- | -------------- |
-| `view`  | `flat`, `tree`                  | `flat`         |
-| `sort`  | `alphabetical`, `chronological` | `alphabetical` |
-| `style` | `markdown`, `tree`              | `markdown`     |
+| Key     | Values            | Default   |
+| ------- | ----------------- | --------- |
+| `style` | `page`, `tree`    | `page`    |
+| `order` | `written`, `name` | `written` |
 
 - A key or value that is not in the table is an error.
 - If a header is repeated, the last one wins.
-- A `#view:tree` written after the first note is just text.
-- A line like `#view: tree` (with a space) is not a header either.
+- A `#style:tree` written after the first note is just text.
+- A line like `#style: tree` (with a space) is not a header either.
 
-## 8. The views
+## 8. The page
 
-- **Flat view:** each note is filed under its **first** tag. Notes with no tag go under `misc`, shown last.
-- **Tree view:** each note sits at the end of its **whole** path, so `@a@b` is nested in `a`, then in `b`.
-- **Markdown style:** tags are headings and notes are bullet points. The notes of a tag come before the tags nested in it.
-- **Tree style:** lines connect each tag to what is inside it, and raw blocks are framed.
-- **Alphabetical:** tags and notes sorted by name or text.
-- **Chronological:** tags ordered by their first note, and notes in the order they were written.
+- Each note sits at the end of its **whole** path, so `@a@b` is nested in `a`, then in `b`. A note or a raw block with no tag stays where it was written, between the tags of the top level.
+- **`#style:page`:** tags are headings and notes are bullet points. The notes of a tag come before the tags nested in it.
+- **`#style:tree`:** lines connect each tag to what is inside it, and raw blocks are framed.
+- **`#order:name`:** tags are sorted by name, and capitals do not matter. Notes stay in the order they were written, and what has no tag keeps its place.
+- **`#order:written`:** tags are ordered by their first note, and notes are in the order they were written.
 
 ## 9. Errors
 
@@ -360,7 +358,7 @@ Every error is reported with its line number, both in the terminal and in a box 
 | tags after the `}` of a notes block                   | `@wow{hi}@b`      |
 | an opener whose `{` is never closed on its line       | `@wow{hello`      |
 | text after the `}` of a raw block that is not a tag   | `@python{x}foo`   |
-| an unknown header key or value                        | `#view:bogus`     |
+| an unknown header key or value                        | `#style:bogus`    |
 | a math formula that cannot be read (section 6)        | `@math{(x}`       |
 
 A raw block that is never closed swallows the rest of the file, because everything after it looks like code.
@@ -368,8 +366,8 @@ A raw block that is never closed swallows the rest of the file, because everythi
 ## 10. A complete example
 
 ```
-#view:tree
-#sort:chronological
+#style:tree
+#order:written
 
 Buy milk @shopping@walmart
 something is written @category

@@ -12,7 +12,6 @@ import Parser
 import Organizer
 import Tree
 import Render
-import qualified Data.Map as Map
 
 toHtmlFilename :: String -> String
 toHtmlFilename filename = replaceExtension filename "html"
@@ -52,9 +51,8 @@ buildPage :: String -> IO ()
 buildPage filename = do
     text <- readNotes filename
     let headerLines = getHeaders (splitLines text)
-    let viewChoice = findViewValue headerLines
-    let sortChoice = findSortValue headerLines
     let styleChoice = findStyleValue headerLines
+    let orderChoice = findOrderValue headerLines
     let outputFile = toHtmlFilename filename
 
     let document = parseDocument text
@@ -62,21 +60,10 @@ buildPage filename = do
     let errors = getErrors document
     let hasDrawing = any isDrawing notes
 
-    if viewChoice == "tree"
-        then do
-            let builtTree = buildTree notes
-            let sortedTree = case sortChoice of
-                                "chronological" -> sortTreeChronological builtTree
-                                _               -> sortTreeAlphabetical builtTree
-            let inFileOrder = styleChoice == "tree" && sortChoice == "chronological"
-            renderToFile outputFile (renderPage hasDrawing styleChoice errors (renderTree inFileOrder sortedTree))
-        else do
-            let grouped = Map.toList (singleTagSorting (notesToPairs notes))
-            let sorted = case sortChoice of
-                            "chronological" -> sortFlatChronological grouped
-                            _               -> sortFlatAlphabetical grouped
-            renderToFile outputFile (renderPage hasDrawing styleChoice errors (renderMap (sortMiscLast sorted)))
+    let tree = buildTree notes
+    let sortedTree = if orderChoice == "name" then sortByName tree else sortAsWritten tree
 
+    renderToFile outputFile (renderPage hasDrawing styleChoice errors (renderTree styleChoice sortedTree))
     mapM_ (putStrLn . errorToString filename) errors
     putStrLn ("Wrote " ++ outputFile)
 

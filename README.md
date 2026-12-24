@@ -18,11 +18,11 @@ A Note is the fundamental unit of the language.
 It follows the usual markup language structure.
 
 - Parses a file into notes, assigning each one a number based on its position in the file.
-- Reads optional settings written at the top of the file to decide which view, sort order and style to use.
+- Reads optional settings written at the top of the file to decide which style and order to use.
 - Reports every mistake with its line number, without stopping: the notes that can be read are still shown.
-- Organizes the notes into a view (currently a flat view grouped by tag, and a tree view nested by tag).
-- Sorts the chosen view, either alphabetically or by the order the notes were originally written in.
-- Renders the view directly to HTML with Haskell, no intermediate file or second language involved.
+- Organizes the notes into one tree, nested by tag.
+- Sorts the tags, either by the order they were first used in or by name.
+- Renders the tree directly to HTML with Haskell, no intermediate file or second language involved.
 - The main program opens the rendered HTML file in the browser.
 
 Text -> Parser -> Organizer/Tree -> Render -> HTML page
@@ -94,35 +94,27 @@ Notes can also have **bold** and *italic* text. The full syntax is in documentat
 A file can start with lines that begin with #, each one setting an option in the form #key:value. These lines come before any notes and are not treated as notes themselves.
 
 ```
-#view:tree
-#sort:chronological
+#style:tree
+#order:name
 Buy milk @shopping@walmart
 Finish the report @todo@work
 ```
 
-view chooses which organization to use for the whole file:
-- flat (the default if not set)
-- tree
-
-sort chooses the order notes and groups appear in:
-- alphabetical (the default if not set)
-- chronological, meaning the order the notes were originally written in the file
-
 style chooses what the page looks like:
-- markdown (the default if not set), with tags as headings and notes as bullet points
+- page (the default if not set), with tags as headings and notes as bullet points
 - tree, with lines that connect each tag to what is inside it
+
+order chooses the order tags appear in:
+- written (the default if not set), meaning the order the tags were first used in the file
+- name, from A to Z
 
 If a setting is left out, the default is used instead. If the value isn't recognized, the default is used too, and the page shows an error.
 
 # How organization works
 
-Flat view: every tag becomes its own group. If a note has more than one tag, only the first one is used to decide where it goes. Notes with no tag at all go into a group called "misc", always shown last regardless of sort order.
+Tags are nested inside each other based on the order you wrote them. The first tag on a note is treated as the outer, more general one, and each tag after it is nested one level deeper, inside the one before it. For example, a note written as @shopping@walmart puts it under shopping, and inside that, under walmart. If two notes share the same tag at the same level, they get combined into one branch instead of showing up twice. A tag can have both its own notes and further tags nested under it at the same time. Notes and special blocks with no tag at all stay where they were written, between the tags. The order tags are written in matters, @shopping@walmart and @walmart@shopping are treated as two different, unrelated branches.
 
-Tree view: tags are nested inside each other based on the order you wrote them. The first tag on a note is treated as the outer, more general one, and each tag after it is nested one level deeper, inside the one before it. For example, a note written as @shopping@walmart puts it under shopping, and inside that, under walmart. If two notes share the same tag at the same level, they get combined into one branch instead of showing up twice. A tag can have both its own notes and further tags nested under it at the same time. Notes with no tag at all sit at the very top level, not nested under anything (this will be subject to change due to the fact that it's a horrible design choice). The order tags are written in matters, @shopping@walmart and @walmart@shopping are treated as two different, unrelated branches.
-
-Alphabetical sorting orders tags and notes by their text, in both views.
-
-Chronological sorting orders tags and notes by when they were first written in the file. In the tree view, a tag's position is decided by whichever note under it, at any depth, was written earliest.
+With #order:written, a tag's position is decided by whichever note under it, at any depth, was written earliest. With #order:name, tags are sorted from A to Z. Notes always stay in the order they were written.
 
 # Drawing (Sort of but not really)
 

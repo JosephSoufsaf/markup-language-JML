@@ -32,8 +32,8 @@ type Result = ([Note], [Error], [Line])
 
 --------------  START OF LINE FUNCTIONS --------------
 
--- Example input:  "#view:tree\nBuy milk @shopping\nNo tag here"
--- Example output: ["#view:tree", "Buy milk @shopping", "No tag here"]
+-- Example input:  "#style:tree\nBuy milk @shopping\nNo tag here"
+-- Example output: ["#style:tree", "Buy milk @shopping", "No tag here"]
 splitLines :: String -> [String]
 splitLines str = map (filter (/= '\r')) (lines str)
 
@@ -72,10 +72,10 @@ isWord :: String -> Bool
 isWord w = not (null w) && all isAlpha w
 
 
--- Example Input: "#view:tree"
+-- Example Input: "#style:tree"
 -- Example output: True
 -- This function verifies that the format of a header is valid
--- "#view:tree" is valid but so is "#chocolate:fountain" because only the format is valid
+-- "#style:tree" is valid but so is "#chocolate:fountain" because only the format is valid
 validateHeaderFormat :: String -> Bool
 validateHeaderFormat ('#':rest) =
     case span isAlpha rest of
@@ -84,28 +84,27 @@ validateHeaderFormat ('#':rest) =
 validateHeaderFormat _ = False
 
 
--- Headers are only at the top of the file. After the first note, "#view:tree" is just text.
--- Example Input: [(1, "#view:tree"), (2, ""), (3, "Buy milk @shopping"), (4, "#view:flat")]
--- Example Output: ([(1, "#view:tree"), (2, "")], [(3, "Buy milk @shopping"), (4, "#view:flat")])
+-- Headers are only at the top of the file. After the first note, "#style:tree" is just text.
+-- Example Input: [(1, "#style:tree"), (2, ""), (3, "Buy milk @shopping"), (4, "#style:page")]
+-- Example Output: ([(1, "#style:tree"), (2, "")], [(3, "Buy milk @shopping"), (4, "#style:page")])
 splitHeaders :: [Line] -> ([Line], [Line])
 splitHeaders = span (\(_, line) -> isBlank line || validateHeaderFormat line)
 
 
--- Example Input: ["#view:tree", "Buy milk @shopping", "No tag here"]
--- Example Output: ["#view:tree"]
+-- Example Input: ["#style:tree", "Buy milk @shopping", "No tag here"]
+-- Example Output: ["#style:tree"]
 getHeaders :: [String] -> [String]
 getHeaders list = filter validateHeaderFormat (map snd (fst (splitHeaders (zip [1..] list))))
 
 
 -- Every setting with the values it can have. The first one is the default.
 settings :: [(String, [String])]
-settings = [ ("view",  ["flat", "tree"])
-           , ("sort",  ["alphabetical", "chronological"])
-           , ("style", ["markdown", "tree"]) ]
+settings = [ ("style", ["page", "tree"])
+           , ("order", ["written", "name"]) ]
 
 
--- Example Input: [(1, "#view:bogus"), (2, "#sort:chronological")]
--- Example Output: [Error 1 "bogus is not a value of view, use flat or tree"]
+-- Example Input: [(1, "#style:bogus"), (2, "#order:name")]
+-- Example Output: [Error 1 "bogus is not a value of style, use page or tree"]
 headerErrors :: [Line] -> [Error]
 headerErrors [] = []
 headerErrors ((number, line):rest)
@@ -120,16 +119,16 @@ headerErrors ((number, line):rest)
         joinOr = intercalate " or "
 
 
--- Example Input : "#view:tree"
--- Example Output: ("view", "tree")
+-- Example Input : "#style:tree"
+-- Example Output: ("style", "tree")
 identifyHeaders :: String -> (String, String)
 identifyHeaders ('#':rest) = identifyHeaders rest
 identifyHeaders header = second (drop 1) (break (== ':') header)
 
 
 -- If a header is repeated, the last one wins
--- Example Input : "view" "flat" ["#view:tree", "#sort:chronological"]
--- Example Output: "tree"   (the default, "flat", is returned if the key is missing)
+-- Example Input : "style" "page" ["#style:tree", "#order:name"]
+-- Example Output: "tree"   (the default, "page", is returned if the key is missing)
 findHeaderValue :: String -> String -> [String] -> String
 findHeaderValue key def headers =
     case reverse [v | h <- headers, let (k, v) = identifyHeaders h, k == key] of
@@ -137,22 +136,16 @@ findHeaderValue key def headers =
         []    -> def
 
 
--- Example Input : ["#view:tree"]
--- Example Output: "tree"
-findViewValue :: [String] -> String
-findViewValue = findHeaderValue "view" "flat"
-
-
--- Example Input : ["#sort:chronological"]
--- Example Output: "chronological"
-findSortValue :: [String] -> String
-findSortValue = findHeaderValue "sort" "alphabetical"
-
-
 -- Example Input : ["#style:tree"]
 -- Example Output: "tree"
 findStyleValue :: [String] -> String
-findStyleValue = findHeaderValue "style" "markdown"
+findStyleValue = findHeaderValue "style" "page"
+
+
+-- Example Input : ["#order:name"]
+-- Example Output: "name"
+findOrderValue :: [String] -> String
+findOrderValue = findHeaderValue "order" "written"
 
 -------------- END OF HEADER FUNCTIONS --------------
 
@@ -199,11 +192,11 @@ sameNames notes = [Note content (map firstName tags) | Note content tags <- note
         names = firstNames [name | Note _ tags <- notes, Tag name <- tags]
 
 
--- Remembers the first way each name is written. "misc" is always there, because it is the group of the notes with no tag.
+-- Remembers the first way each name is written
 -- Example input:  ["Work", "work", "WORK"]
--- Example output: fromList [("misc", "misc"), ("work", "Work")]
+-- Example output: fromList [("work", "Work")]
 firstNames :: [String] -> Map String String
-firstNames list = Map.fromListWith (\_ first -> first) (("misc", "misc") : [(lowerCase name, name) | name <- list])
+firstNames list = Map.fromListWith (\_ first -> first) [(lowerCase name, name) | name <- list]
 
 
 lowerCase :: String -> String

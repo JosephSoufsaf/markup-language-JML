@@ -1,8 +1,8 @@
-module Tree (buildTree, sortTreeAlphabetical, sortTreeChronological, minIndex) where
+module Tree (buildTree, sortByName, sortAsWritten, mixInPlace) where
 
 import AST
-import Organizer (contentText, sortKey)
-import Data.List (sortBy)
+import Data.Char (toLower)
+import Data.List (sort, sortBy)
 import Data.Ord (comparing)
 import qualified Data.Map as Map
 
@@ -49,24 +49,20 @@ groupByFirstTag notes =
 
 --------------  START OF SORT FUNCTIONS --------------
 
--- Sorts the notes and the nested tags of every node by their text, capitals do not matter
+-- Sorts the nested tags of every node by name, capitals do not matter. The notes stay as they were written.
 -- Example input:  TagNode (Tag "") [] [TagNode (Tag "zoo") [] [], TagNode (Tag "Animals") [] []]
 -- Example output: TagNode (Tag "") [] [TagNode (Tag "Animals") [] [], TagNode (Tag "zoo") [] []]
-sortTreeAlphabetical :: DocTree -> DocTree
-sortTreeAlphabetical (TagNode tag notes tags) =
-    TagNode tag (sortBy (comparing (sortKey . contentText)) notes)
-                (sortBy (comparing nodeName) (map sortTreeAlphabetical tags))
+sortByName :: DocTree -> DocTree
+sortByName (TagNode tag notes tags) = TagNode tag notes (sortBy (comparing nodeName) (map sortByName tags))
   where
-    nodeName (TagNode (Tag name) _ _) = sortKey name
+    nodeName (TagNode (Tag name) _ _) = map toLower name
 
 
--- Sorts the notes and the nested tags of every node by their place in the file
+-- Sorts the nested tags of every node by their place in the file
 -- Example input:  TagNode (Tag "") [] [TagNode (Tag "a") [Content 1 []] [], TagNode (Tag "z") [Content 0 []] []]
 -- Example output: TagNode (Tag "") [] [TagNode (Tag "z") [Content 0 []] [], TagNode (Tag "a") [Content 1 []] []]
-sortTreeChronological :: DocTree -> DocTree
-sortTreeChronological (TagNode tag notes tags) =
-    TagNode tag (sortBy (comparing contentIndex) notes)
-                (sortBy (comparing minIndex) (map sortTreeChronological tags))
+sortAsWritten :: DocTree -> DocTree
+sortAsWritten (TagNode tag notes tags) = TagNode tag notes (sortBy (comparing minIndex) (map sortAsWritten tags))
 
 
 -- The place in the file of the first note of a tag, or of any tag nested in it
@@ -74,5 +70,23 @@ sortTreeChronological (TagNode tag notes tags) =
 -- Example output: 0
 minIndex :: DocTree -> Int
 minIndex (TagNode _ notes tags) = minimum (maxBound : map contentIndex notes ++ map minIndex tags)
+
+
+-- Mixes the notes and the tags of a node. A note always keeps the place where it was written.
+-- The places that are left are for the tags, in the order they were sorted.
+-- Example input:  [Content 1 []] [TagNode (Tag "a") [Content 2 []] [], TagNode (Tag "z") [Content 0 []] []]
+-- Example output: [Right (TagNode (Tag "a") ...), Left (Content 1 []), Right (TagNode (Tag "z") ...)]
+mixInPlace :: [Content] -> [DocTree] -> [Either Content DocTree]
+mixInPlace notes tags = fillPlaces isNote notes tags
+  where
+    isNote = map snd (sort ([(contentIndex note, True) | note <- notes] ++ [(minIndex node, False) | node <- tags]))
+
+
+-- Example input:  [False, True, False] [note] [tag1, tag2]
+-- Example output: [Right tag1, Left note, Right tag2]
+fillPlaces :: [Bool] -> [Content] -> [DocTree] -> [Either Content DocTree]
+fillPlaces (True:places) (note:notes) tags  = Left note : fillPlaces places notes tags
+fillPlaces (False:places) notes (node:tags) = Right node : fillPlaces places notes tags
+fillPlaces _ _ _                            = []
 
 --------------  END OF SORT FUNCTIONS --------------

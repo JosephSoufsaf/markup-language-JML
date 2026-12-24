@@ -1,5 +1,3 @@
-#view:flat
-#sort:chronological
 @python{42 + 3.14}@basics
 @math{42 + 3.14}@basics
 @python{xy + z}@basics
