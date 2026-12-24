@@ -3,8 +3,9 @@
 import System.Environment (getArgs)
 import System.Process (callCommand)
 import Control.Exception (evaluate, try, SomeException)
+import Data.Char (toLower)
 import System.Info (os)
-import System.FilePath (replaceExtension)
+import System.FilePath (replaceExtension, takeExtension)
 import System.IO (withFile, hSetEncoding, hGetContents, IOMode(ReadMode), utf8, stdout)
 import Lucid (renderToFile)
 import AST
@@ -73,7 +74,10 @@ main = do
     hSetEncoding stdout utf8
     args <- getArgs
     case args of
-        [filename] -> do
-            buildPage filename
-            openInBrowser (toHtmlFilename filename)
+        [filename]
+            -- the page replaces the .html file with the same name, so jml only reads .jml files
+            | map toLower (takeExtension filename) /= ".jml" -> putStrLn (filename ++ " is not a .jml file")
+            | otherwise -> do
+                buildPage filename
+                openInBrowser (toHtmlFilename filename)
         _ -> putStrLn "Usage: jml <path-to-.jml-file>"

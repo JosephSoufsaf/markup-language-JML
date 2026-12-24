@@ -72,6 +72,22 @@ lexerOperator text (op:ops)
     | otherwise = lexerOperator text ops
 
 
+-- Takes care of a "(" that touches what is before it. f(x) is a call, but f (x) is two things side by side.
+-- After sqrt, sum and the others that always need a "(", it stays a normal "(".
+-- Example input:  (Variable 'f') "(x)"           and  (Variable 'f') " (x)"
+-- Example output: [OpenCall, Variable 'x', Structure ')']  and  [Structure '(', Variable 'x', Structure ')']
+afterToken :: Token -> String -> [Token]
+afterToken token ('(':rest)
+    | canCall token = OpenCall : tokenizer rest
+    where
+        canCall (Variable _)     = True
+        canCall (Name _)         = True
+        canCall (Number _)       = True
+        canCall (Functions name) = name `notElem` ["sqrt", "root", "abs"]
+        canCall _                = False
+afterToken _ rest = tokenizer rest
+
+
 -- Calls all the lexers to tokenize the whole text instead of a single part
 -- Example input:  "x^2 + 1"
 -- Example output: [Variable 'x', Structure '^', Number "2", Operators "+", Number "1"]
@@ -84,10 +100,10 @@ tokenizer text@(t:ts)
         (token, rest) -> token : tokenizer rest
         
     | isDigit t = case lexerNum text [] False of
-        (token, rest) -> token : tokenizer rest
+        (token, rest) -> token : afterToken token rest
 
     | isAlpha t = case lexerWord text of
-        (tokens, rest) -> tokens ++ tokenizer rest
+        (tokens, rest) -> tokens ++ afterToken (last tokens) rest
 
     | t `elem` structures = Structure t : tokenizer ts
     

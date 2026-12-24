@@ -129,20 +129,45 @@ dropGroup tree = tree
 
 --------------  START OF SCRIPT FUNCTIONS --------------
 
--- Reads one item with its "^" and "_" attached
+-- Reads one item with its "^" and "_" attached. If it is the name of a call, its "( )" is part of it too.
 -- Example input:  [Variable 'x', Structure '^', Number "2", Operator "+"]
 -- Example output: (Power (Var 'x') (Num "2"), [Operator "+"])
+-- Example input:  [Functions "sin", OpenCall, Variable 'x', Structure ')', Operator "/"]
+-- Example output: (Row [Name "sin", Group (Row [Var 'x'])], [Operator "/"])
 parserFactor :: [Token] -> (Tree, [Token])
 parserFactor tokens = case parserItem tokens of
-    (base, Token.Structure '^' : ts) -> case parserScript ts of
-        (super, Token.Structure '_' : us) -> case parserScript us of
-            (sub, rest) -> (Tree.SubSuper base sub super, rest)
-        (super, rest) -> (Tree.Power base super, rest)
-    (base, Token.Structure '_' : ts) -> case parserScript ts of
-        (sub, Token.Structure '^' : us) -> case parserScript us of
-            (super, rest) -> (Tree.SubSuper base sub super, rest)
-        (sub, rest) -> (Tree.Subscript base sub, rest)
-    (base, rest) -> (base, rest)
+    (base, afterBase) -> case parserScripts base afterBase of
+        (name, rest)
+            | startsCall base rest -> case parserItem rest of
+                (group, afterGroup) -> case parserScripts group afterGroup of
+                    (argument, left) -> (Tree.Row [name, argument], left)
+            | otherwise -> (name, rest)
+
+
+-- Tells if the "(" that comes next belongs to the name before it.
+-- A letter needs to touch the "(", but sin (x) is always a call.
+-- Example input:  (Var 'f') [OpenCall, Variable 'x']  and  (Var 'f') [Structure '(', Variable 'x']
+-- Example output: True                                and  False
+startsCall :: Tree -> [Token] -> Bool
+startsCall (Tree.Var _) (Token.OpenCall : _)        = True
+startsCall (Tree.Name _) (Token.OpenCall : _)       = True
+startsCall (Tree.Name name) (Token.Structure '(':_) = name `elem` Token.functions
+startsCall _ _                                      = False
+
+
+-- Attaches the "^" and "_" that come after a base, in any order
+-- Example input:  (Var 'x') [Structure '_', Variable 'i', Structure '^', Number "2"]
+-- Example output: (SubSuper (Var 'x') (Var 'i') (Num "2"), [])
+parserScripts :: Tree -> [Token] -> (Tree, [Token])
+parserScripts base (Token.Structure '^' : ts) = case parserScript ts of
+    (super, Token.Structure '_' : us) -> case parserScript us of
+        (sub, rest) -> (Tree.SubSuper base sub super, rest)
+    (super, rest) -> (Tree.Power base super, rest)
+parserScripts base (Token.Structure '_' : ts) = case parserScript ts of
+    (sub, Token.Structure '^' : us) -> case parserScript us of
+        (super, rest) -> (Tree.SubSuper base sub super, rest)
+    (sub, rest) -> (Tree.Subscript base sub, rest)
+parserScripts base rest = (base, rest)
 
 
 -- Reads what comes after a "^" or a "_": one item, with an optional sign in front.
@@ -151,10 +176,20 @@ parserFactor tokens = case parserItem tokens of
 -- Example output: (Row [Operator "-", Var 'x'], [])
 parserScript :: [Token] -> (Tree, [Token])
 parserScript (Token.Operator o : ts)
-    | isSign o = case parserItem ts of
+    | isSign o = case parserScriptItem ts of
         (item, rest) -> (Tree.Row [Tree.Operator o, item], rest)
-parserScript tokens = case parserItem tokens of
+parserScript tokens = case parserScriptItem tokens of
     (item, rest) -> (dropGroup item, rest)
+
+
+-- In e^sin(x) the whole call goes up, but in x^n(x+1) only the n does
+parserScriptItem :: [Token] -> (Tree, [Token])
+parserScriptItem tokens@(Token.Functions _ : _) = case parserItem tokens of
+    (name, rest)
+        | startsCall name rest -> case parserItem rest of
+            (group, left) -> (Tree.Row [name, group], left)
+    result -> result
+parserScriptItem tokens = parserItem tokens
 
 
 isSign :: String -> Bool
@@ -179,6 +214,7 @@ parserItem (Token.Operator "/":ts) = (Tree.Error "unexpected /" "/", ts)     -- 
 parserItem (Token.Operator o:ts) = (Tree.Operator o, ts)
 parserItem (Token.Functions f:ts) = parserFunction f ts
 parserItem (Token.Iterator i:ts) = parserIterator i ts
+parserItem (Token.OpenCall:ts) = parserItem (Token.Structure '(' : ts)
 parserItem (Token.Structure '(':ts) = case parserGroup ts [] of
     (items, rest) -> (Tree.Group (Tree.Row items), rest)
 parserItem (Token.Structure '[':ts) = parserMatrix ts []

@@ -164,7 +164,7 @@ This is one block. A `}` in column 0 inside the code would end the block early, 
 
 ### What the body looks like
 
-- The indentation of the opener is removed from every line.
+- The indentation that all the lines share is removed, so the code can be indented inside its block. This also protects a `}` that belongs to the code: indented, it does not close the block.
 - Blank lines at the start and at the end are dropped. Blank lines in the middle are kept.
 - Raw blocks can sit inside notes blocks.
 
@@ -263,7 +263,9 @@ Greek letters are written as their English name (see the table in 6.1). A capita
 | `abs(x)`                                    | \|x\|                                       |
 | `sin(x)` `cos(x)` `tan(x)` `log(x)` `ln(x)` | the name upright, then a normal group       |
 
-`sqrt` and `abs` take exactly one argument, `root` exactly two, and all three must be followed directly by `(`. `sin(x)` is not special: it is the upright name `sin` followed by the group `(x)`, so in `sin(x)/x` only `(x)` goes on top of the fraction. Write `(sin(x))/x` to put the whole call on top.
+`sqrt` and `abs` take exactly one argument, `root` exactly two, and all three must be followed directly by `(`.
+
+A name that touches a `(` is a **call**, and a call stays in one piece: `sin(x)/x` puts all of `sin(x)` on top of the fraction, and `[cos(x) f(x)]` has two cells. This works for any letter or Greek name, like `f(x)` or `phi(x)`, also with a script in between: `sin^2(x)`, `x_1(t)`. With a space, `a (b+c)` is two things side by side. For `sin`, `cos`, `tan`, `log` and `ln`, the space does not matter.
 
 ### Big operators
 
@@ -336,7 +338,7 @@ Headers choose how the notes are shown. They go at the **top** of the file, befo
 - A key or value that is not in the table is an error.
 - If a header is repeated, the last one wins.
 - A `#style:tree` written after the first note is just text.
-- A line like `#style: tree` (with a space) is not a header either.
+- A line like `#style: tree` (with a space in the middle) is not a header either. Spaces at the end of the line are ignored.
 
 ## 8. The page
 
@@ -416,7 +418,7 @@ The body of an `@math` block:
 math         = row , { "," , row } ;
 row          = { term } ;                (* stops at ")" "]" ";" "," or the end *)
 term         = factor , { "/" , [ sign ] , factor } ;
-factor       = item , [ scripts ] ;
+factor       = item , [ scripts ] , [ group , [ scripts ] ] ;   (* the group only after a name that touches it *)
 scripts      = "_" , script , [ "^" , script ]
              | "^" , script , [ "_" , script ] ;
 script       = [ sign ] , item ;
@@ -437,8 +439,6 @@ bigname      = "sum" | "prod" | "int" | "lim" ;
 ## 12. Decisions not made yet
 
 - Should an empty note be drawn as nothing instead of an empty paragraph?
-- Should a raw body lose the opener's indentation (today) or the common indentation of its lines?
 - Should the big operators (`sum`, `prod`, `int`, `lim`) keep the `name(a..b)` form, or use something else?
 - Should math be allowed inline inside the text of a note, not only as an `@math` block?
-- Should `sin(x)/x` put the whole call on top of the fraction, instead of only `(x)`?
 - Should a word of three or more letters that is not known and not in quotes (like `sqr`) give a warning?

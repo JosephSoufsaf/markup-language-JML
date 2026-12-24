@@ -35,7 +35,11 @@ type Result = ([Note], [Error], [Line])
 -- Example input:  "#style:tree\nBuy milk @shopping\nNo tag here"
 -- Example output: ["#style:tree", "Buy milk @shopping", "No tag here"]
 splitLines :: String -> [String]
-splitLines str = map (filter (/= '\r')) (lines str)
+splitLines str = map (filter (/= '\r')) (lines (dropMark str))
+    where
+        -- some Windows editors write this invisible character at the start of a file
+        dropMark ('\65279':rest) = rest
+        dropMark text            = text
 
 
 isBlank :: String -> Bool
@@ -78,7 +82,7 @@ isWord w = not (null w) && all isAlpha w
 -- "#style:tree" is valid but so is "#chocolate:fountain" because only the format is valid
 validateHeaderFormat :: String -> Bool
 validateHeaderFormat ('#':rest) =
-    case span isAlpha rest of
+    case span isAlpha (trimEnd rest) of
         (firstHalf, ':':restOf) -> isWord firstHalf && isWord restOf
         _ -> False
 validateHeaderFormat _ = False
@@ -94,7 +98,7 @@ splitHeaders = span (\(_, line) -> isBlank line || validateHeaderFormat line)
 -- Example Input: ["#style:tree", "Buy milk @shopping", "No tag here"]
 -- Example Output: ["#style:tree"]
 getHeaders :: [String] -> [String]
-getHeaders list = filter validateHeaderFormat (map snd (fst (splitHeaders (zip [1..] list))))
+getHeaders list = map trimEnd (filter validateHeaderFormat (map snd (fst (splitHeaders (zip [1..] list)))))
 
 
 -- Every setting with the values it can have. The first one is the default.
@@ -115,7 +119,7 @@ headerErrors ((number, line):rest)
             | value `elem` values -> headerErrors rest
             | otherwise -> Error number (value ++ " is not a value of " ++ key ++ ", use " ++ joinOr values) : headerErrors rest
     where
-        (key, value) = identifyHeaders line
+        (key, value) = identifyHeaders (trimEnd line)
         joinOr = intercalate " or "
 
 
@@ -353,11 +357,12 @@ closeBlock _ (notes, errors, (number, line):rest)
     | otherwise             = (notes, errors ++ [Error number tagsAfterMessage], rest)
 
 
-neverClosedMessage, openMessage, tagsAfterMessage, wrongTagMessage :: String
+neverClosedMessage, openMessage, tagsAfterMessage, wrongTagMessage, strayMessage :: String
 neverClosedMessage = "this block is never closed, it needs a } on its own line"
 openMessage        = "the { is never closed on this line"
 tagsAfterMessage   = "nothing can follow the } of a block of notes, write the tags before the {"
 wrongTagMessage    = "what follows the } is not a valid tag, a tag only has letters, digits, _ and -"
+strayMessage       = "this } does not close anything, if it is part of some code, indent the code inside its block"
 
 
 -- Reads a whole file. parseItems only gives lines back when it met a "}" with no open block,
@@ -367,7 +372,7 @@ parseAll list = case parseItems [] list of
     (notes, errors, []) -> (notes, errors)
     (notes, errors, (number, line):rest) -> case parseAll rest of
         (moreNotes, moreErrors) -> ( notes ++ strayNote line ++ moreNotes
-                                   , errors ++ [Error number "this } does not close anything"] ++ moreErrors )
+                                   , errors ++ [Error number strayMessage] ++ moreErrors )
     where
         strayNote line
             | trimEdges line == "}" = []
@@ -397,7 +402,7 @@ parseRawBlock path tags after (number, line) rest
     where
         indent      = takeWhile isSpace line
         (body, end) = break (isRawEnd indent . snd) rest
-        bodyText    = cleanBody indent (map snd body)
+        bodyText    = cleanBody (map snd body)
         kind        = last (filter isReserved tags)
         tagsBefore  = filter (not . isReserved) tags
         makeResult text tagsAfter errors left =
@@ -427,20 +432,25 @@ isRawEnd :: String -> String -> Bool
 isRawEnd indent line = (indent ++ "}") `isPrefixOf` line
 
 
--- Removes the indentation of the opener from every line, and the blank lines at the start and at the end
--- Example Input: "    " ["", "    if x:", "", "        return x", ""]
+-- Removes the indentation that all the lines share, and the blank lines at the start and at the end
+-- Example Input: ["", "    if x:", "", "        return x", ""]
 -- Example Output: "if x:\n\n    return x"
-cleanBody :: String -> [String] -> String
-cleanBody indent body = intercalate "\n" (map (dropIndent indent) (dropBlanksAtEnd (dropWhile isBlank body)))
+cleanBody :: [String] -> String
+cleanBody body = intercalate "\n" (map (drop (sharedIndent list)) list)
     where
-        dropBlanksAtEnd list = reverse (dropWhile isBlank (reverse list))
+        list = dropBlanksAtEnd (dropWhile isBlank body)
+        dropBlanksAtEnd = reverse . dropWhile isBlank . reverse
 
 
--- A line can have less indentation than the opener. Then all of it is removed.
-dropIndent :: String -> String -> String
-dropIndent (_:is) (c:cs)
-    | isSpace c = dropIndent is cs
-dropIndent _ line = line
+-- Counts the spaces that all the lines start with. Blank lines do not count.
+-- Example Input: ["    if x:", "", "        return x"]
+-- Example Output: 4
+sharedIndent :: [String] -> Int
+sharedIndent list = case map (takeWhile isSpace) (filter (not . isBlank) list) of
+    []             -> 0
+    (first:others) -> length (foldr shared first others)
+    where
+        shared a b = map fst (takeWhile (uncurry (==)) (zip a b))
 
 
 makeRaw :: Tag -> String -> Content

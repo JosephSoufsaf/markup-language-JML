@@ -9,6 +9,7 @@ data Token
     | Number String             -- 42, 3.14
     | Variable Char             -- x, y, z
     | Structure Char            -- ( ) [ ] ; , ^ _
+    | OpenCall                  -- a ( that touches the letter or number before it, like in f(x)
     deriving (Show, Eq)
 
 names, iterators, functions :: [String]

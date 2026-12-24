@@ -29,6 +29,45 @@ Text -> Parser -> Organizer/Tree -> Render -> HTML page
 
 Math and Python blocks have their own tokenizer and render, in the Math and Python folders.
 
+# How to build it
+
+You need two tools: GHC (the Haskell compiler) and cabal (which builds the project). GHCup installs both. Follow the instructions for your system on https://www.haskell.org/ghcup/, then open a new terminal and check that they work:
+
+```
+ghc --version
+cabal --version
+```
+
+The project was built with GHC 9.10.3 on Windows and GHC 9.4 on Linux. It needs cabal 3.4 or newer. It has not been tried on a Mac yet.
+
+**1. Get the code**
+
+```
+git clone https://github.com/JosephSoufsaf/markup-language-JML.git
+cd markup-language-JML
+```
+
+**2. Install it**
+
+Run these commands
+
+```
+cabal update
+cabal install exe:jml --overwrite-policy=always
+```
+
+This builds jml and copies it into cabal's own folder for programs. The first time needs the internet and can take several minutes. After that, jml works offline.
+
+**3. Use it from any folder**
+
+```
+jml notes.jml
+```
+
+If your terminal does not find jml, cabal's folder is not in your PATH yet. The end of the install command shows where jml was copied: add that folder to your PATH, then open a new terminal.
+
+To update jml later, run git pull, then the same install command again.
+
 # How to use it
 
 Write a plain text file with one note per line. Add a tag to a note by writing @ followed by the tag name, right after the note's text. A note can have more than one tag by writing more @tags right after each other, with no space between them. A note with no @ at all is untagged.
@@ -39,19 +78,17 @@ Finish the report @todo@work
 Just a thought with no tag
 ```
 
-Save the file with a .jml extension, for example notes.jml. The extension is just a naming convention, the parser doesn't check it.
+Save the file with a .jml extension, for example notes.jml. jml only reads files with this extension, so it can never write its page over another file by mistake.
 
-Compile the project. This produces an executable named jml (jml.exe on Windows). Run it from the same folder, giving it your file:
+Then give the file to jml:
 
 ```
-jml.exe notes.jml
+jml notes.jml
 ```
 
 This reads notes.jml, organizes the notes, writes the result to notes.html (next to your file), and opens it in your default browser automatically. Each tag section is collapsible, click it to expand or hide its contents. The page is a single file that works offline.
 
-During development, the same command is "cabal run jml -- notes.jml".
-
-Running it by name from any folder currently requires adding it to your PATH environment variable yourself. An installer that does this automatically is planned but not built yet.
+If you did not install it, the same command is "cabal run jml -- notes.jml", from the project folder. An installer is planned but not built yet.
 
 # Blocks
 
@@ -87,7 +124,7 @@ flowchart LR
 }@diagrams
 ```
 
-Notes can also have **bold** and *italic* text. The full syntax is in documentation/grammar.md, and the demos folder has an example of everything.
+Notes can also have **bold** and _italic_ text. The full syntax is in documentation/grammar.md.
 
 # Settings at the top of a file
 
@@ -101,10 +138,12 @@ Finish the report @todo@work
 ```
 
 style chooses what the page looks like:
+
 - page (the default if not set), with tags as headings and notes as bullet points
 - tree, with lines that connect each tag to what is inside it
 
 order chooses the order tags appear in:
+
 - written (the default if not set), meaning the order the tags were first used in the file
 - name, from A to Z
 
@@ -119,4 +158,3 @@ With #order:written, a tag's position is decided by whichever note under it, at 
 # Drawing (Sort of but not really)
 
 Charts and diagrams are made with Mermaid: write Mermaid source inside a @drawing block. The library is in the assets folder and is copied into the program when it is compiled, so diagrams work offline.
-
