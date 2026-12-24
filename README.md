@@ -49,13 +49,7 @@ jml.exe notes.jml
 
 This reads notes.jml, organizes the notes, writes the result to notes.html (next to your file), and opens it in your default browser automatically. Each tag section is collapsible, click it to expand or hide its contents. The page is a single file that works offline.
 
-While you are writing, use watch mode. The page updates by itself every time you save, until you press Ctrl+C:
-
-```
-jml.exe --watch notes.jml
-```
-
-During development, the same commands are "cabal run jml -- notes.jml" and "cabal run jml -- --watch notes.jml".
+During development, the same command is "cabal run jml -- notes.jml".
 
 Running it by name from any folder currently requires adding it to your PATH environment variable yourself. An installer that does this automatically is planned but not built yet.
 

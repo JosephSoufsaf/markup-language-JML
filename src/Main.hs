@@ -6,13 +6,12 @@ import Control.Exception (evaluate, try, SomeException)
 import System.Info (os)
 import System.FilePath (replaceExtension)
 import System.IO (withFile, hSetEncoding, hGetContents, IOMode(ReadMode), utf8, stdout)
-import Lucid (Html, renderToFile)
+import Lucid (renderToFile)
 import AST
 import Parser
 import Organizer
 import Tree
 import Render
-import Watch
 import qualified Data.Map as Map
 
 toHtmlFilename :: String -> String
@@ -39,7 +38,7 @@ openInBrowser file = do
         "darwin"  -> "open \"" ++ file ++ "\""
         _         -> "xdg-open \"" ++ file ++ "\""
 
--- Reads the whole file before closing it, so the editor can still save it while jml is running
+-- Reads the whole file, then closes it
 readNotes :: String -> IO String
 readNotes filename = withFile filename ReadMode $ \handle -> do
     hSetEncoding handle utf8
@@ -48,9 +47,9 @@ readNotes filename = withFile filename ReadMode $ \handle -> do
     return text
 
 
--- Reads the .jml file and writes the page. The extra Html is added at the end of the page.
-buildPage :: String -> Html () -> IO ()
-buildPage filename extra = do
+-- Reads the .jml file, writes the page and shows the errors
+buildPage :: String -> IO ()
+buildPage filename = do
     text <- readNotes filename
     let headerLines = getHeaders (splitLines text)
     let viewChoice = findViewValue headerLines
@@ -70,13 +69,13 @@ buildPage filename extra = do
                                 "chronological" -> sortTreeChronological builtTree
                                 _               -> sortTreeAlphabetical builtTree
             let inFileOrder = styleChoice == "tree" && sortChoice == "chronological"
-            renderToFile outputFile (renderPage hasDrawing styleChoice errors (renderTree inFileOrder sortedTree <> extra))
+            renderToFile outputFile (renderPage hasDrawing styleChoice errors (renderTree inFileOrder sortedTree))
         else do
             let grouped = Map.toList (singleTagSorting (notesToPairs notes))
             let sorted = case sortChoice of
                             "chronological" -> sortFlatChronological grouped
                             _               -> sortFlatAlphabetical grouped
-            renderToFile outputFile (renderPage hasDrawing styleChoice errors (renderMap (sortMiscLast sorted) <> extra))
+            renderToFile outputFile (renderPage hasDrawing styleChoice errors (renderMap (sortMiscLast sorted)))
 
     mapM_ (putStrLn . errorToString filename) errors
     putStrLn ("Wrote " ++ outputFile)
@@ -87,8 +86,7 @@ main = do
     hSetEncoding stdout utf8
     args <- getArgs
     case args of
-        ["--watch", filename] -> watchFile filename (buildPage filename) (openInBrowser (toHtmlFilename filename))
         [filename] -> do
-            buildPage filename mempty
+            buildPage filename
             openInBrowser (toHtmlFilename filename)
-        _ -> putStrLn "Usage: jml <path-to-.jml-file>\n       jml --watch <path-to-.jml-file>"
+        _ -> putStrLn "Usage: jml <path-to-.jml-file>"
